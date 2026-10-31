@@ -277,20 +277,8 @@
 }
 
 .login-panel__heading {
-  display: grid;
-  grid-template-columns: 38px 1fr;
-  align-items: center;
-  gap: 13px;
   padding-bottom: 24px;
   border-bottom: 1px solid var(--border);
-}
-
-.login-panel__heading > svg {
-  padding: 8px;
-  color: var(--accent-ink);
-  background: var(--accent-soft);
-  border-radius: var(--radius-surface);
-  box-sizing: content-box;
 }
 
 .login-panel__heading h2 {

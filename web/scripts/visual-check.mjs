@@ -332,8 +332,35 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
 })
 try {
-  await capture(browser, "login-desktop", { width: 1440, height: 900 }, "/login", false)
-  await capture(browser, "login-mobile", { width: 390, height: 844 }, "/login", false)
+  await capture(
+    browser,
+    "login-desktop",
+    { width: 1440, height: 900 },
+    "/login",
+    false,
+    async (page) => {
+      const focusedName = await page.evaluate(() =>
+        document.activeElement?.getAttribute("name"),
+      )
+      if (focusedName !== "secret") throw new Error("Desktop login key is not focused")
+    },
+  )
+  await capture(
+    browser,
+    "login-mobile",
+    { width: 390, height: 844 },
+    "/login",
+    false,
+    async (page) => {
+      const state = await page.evaluate(() => ({
+        focusedName: document.activeElement?.getAttribute("name"),
+        scrollY: window.scrollY,
+      }))
+      if (state.focusedName === "secret") throw new Error("Mobile login key was auto-focused")
+      if (state.scrollY !== 0)
+        throw new Error(`Mobile login started at scroll offset ${state.scrollY}`)
+    },
+  )
   await capture(browser, "dashboard-desktop", { width: 1440, height: 1000 }, "/", true)
   await capture(browser, "dashboard-tablet", { width: 1024, height: 900 }, "/", true)
   await capture(browser, "dashboard-mobile", { width: 390, height: 844 }, "/", true)

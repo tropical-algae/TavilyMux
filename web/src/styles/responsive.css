@@ -303,8 +303,13 @@
     grid-template-columns: 1fr;
   }
 
+  .login-intro,
+  .login-panel {
+    min-height: 100vh;
+    min-height: 100svh;
+  }
+
   .login-intro {
-    min-height: 44vh;
     padding: 44px 24px 38px;
     border-right: 0;
     border-bottom: 1px solid var(--border);
@@ -611,10 +616,6 @@
   .inline-error {
     align-items: flex-start;
     flex-direction: column;
-  }
-
-  .login-intro {
-    min-height: 40vh;
   }
 
   .login-intro__signals {

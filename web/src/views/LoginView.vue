@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ArrowRight, LockKeyhole } from "lucide-vue-next"
-import { ref } from "vue"
+import { ArrowRight } from "lucide-vue-next"
+import { onMounted, ref } from "vue"
 import { useRoute, useRouter } from "vue-router"
 
 import { errorMessage } from "../api/client"
@@ -17,6 +17,13 @@ const secret = ref("")
 const remember = ref(false)
 const loading = ref(false)
 const error = ref("")
+const secretInput = ref<HTMLInputElement | null>(null)
+
+onMounted(() => {
+  if (window.matchMedia("(min-width: 861px)").matches) {
+    secretInput.value?.focus({ preventScroll: true })
+  }
+})
 
 async function submit(): Promise<void> {
   error.value = ""
@@ -53,24 +60,21 @@ async function submit(): Promise<void> {
 
     <section class="login-panel" :aria-label="t('login.aria')">
       <div class="login-panel__heading">
-        <LockKeyhole :size="22" aria-hidden="true" />
-        <div>
-          <h2>{{ t("login.signIn") }}</h2>
-          <p>{{ t("login.subtitle") }}</p>
-        </div>
+        <h2>{{ t("login.signIn") }}</h2>
+        <p>{{ t("login.subtitle") }}</p>
       </div>
 
       <form @submit.prevent="submit">
         <label class="field">
           <span>{{ t("login.key") }}</span>
           <input
+            ref="secretInput"
             v-model="secret"
             name="secret"
             type="password"
             autocomplete="current-password"
             :placeholder="t('login.keyPlaceholder')"
             required
-            autofocus
           />
         </label>
         <label class="check-field">
