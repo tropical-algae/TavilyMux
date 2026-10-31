@@ -67,6 +67,7 @@ async def test_settings_and_pool_lifecycle(client: httpx2.AsyncClient) -> None:
     settings = await client.get("/api/v1/settings")
     assert settings.status_code == 200
     assert settings.json()["upstream_base_url"] == "https://api.tavily.com"
+    assert settings.json()["monitor_interval_seconds"] == 900
 
     updated = await client.patch(
         "/api/v1/settings",
@@ -199,7 +200,8 @@ async def test_key_and_relay_management(client: httpx2.AsyncClient) -> None:
     assert enabled.json()["name"] == "renamed"
 
     usage = await client.get(f"/api/v1/pools/{pool_id}/keys/{key_id}/usage")
-    assert usage.json() == []
+    assert usage.json()["range_minutes"] == 1440
+    assert usage.json()["points"] == []
     logs = await client.get("/api/v1/logs?page=1&page_size=10")
     assert logs.json() == {"items": [], "total": 0, "page": 1, "page_size": 10}
 

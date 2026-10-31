@@ -6,20 +6,18 @@ from sqlalchemy.orm import Session
 
 from tavily_mux.common.security import SecretManager
 from tavily_mux.domain.enums import KeyStatus
-from tavily_mux.persistence.models import Pool, TavilyKey, UsageSnapshot
+from tavily_mux.persistence.models import Pool, TavilyKey
 from tavily_mux.runtime.models import KeyRuntime
 from tavily_mux.runtime.registry import RuntimeRegistry
 from tavily_mux.services.control.models import (
     TavilyKeyCreate,
     TavilyKeyResponse,
     TavilyKeyUpdate,
-    UsageSnapshotResponse,
 )
 from tavily_mux.services.control.shared import (
     key_quota,
     mask_secret,
     require_pool,
-    usage_snapshot_response,
 )
 from tavily_mux.services.errors import ConflictError, NotFoundError
 
@@ -170,25 +168,6 @@ def delete_tavily_key(
     session.delete(row)
     session.commit()
     runtime.load()
-
-
-def list_usage_snapshots(
-    session: Session,
-    pool_id: str,
-    key_id: str,
-    *,
-    limit: int,
-) -> list[UsageSnapshotResponse]:
-    row = session.get(TavilyKey, key_id)
-    if row is None or row.pool_id != pool_id:
-        raise NotFoundError("Tavily key not found")
-    snapshots = session.scalars(
-        select(UsageSnapshot)
-        .where(UsageSnapshot.key_id == key_id)
-        .order_by(UsageSnapshot.captured_at.desc())
-        .limit(limit)
-    ).all()
-    return [usage_snapshot_response(item) for item in reversed(snapshots)]
 
 
 def _key_response(

@@ -7,14 +7,14 @@ import httpx2
 from loguru import logger
 
 from tavily_mux.common.time import utc_now
-from tavily_mux.domain.enums import KeyStatus
-from tavily_mux.domain.quota import calculate_quota, status_for_quota
+from tavily_mux.domain.enums import KeyStatus, UsageSnapshotSource
+from tavily_mux.domain.quota import QuotaState, calculate_quota, status_for_quota
 from tavily_mux.integrations.tavily.client_manager import TavilyClientManager
 from tavily_mux.integrations.tavily.error_classifier import key_status_for_http_error
 from tavily_mux.runtime.models import KeyRuntime, PoolRuntime
 from tavily_mux.runtime.registry import RuntimeRegistry
 from tavily_mux.workers.event_writer import EventWriter
-from tavily_mux.workers.events import UsageSnapshotEvent
+from tavily_mux.workers.events import UsageCheckEvent, UsageObservation
 
 
 class UsageMonitor:
@@ -31,6 +31,7 @@ class UsageMonitor:
         self._events = events
         self._semaphore = asyncio.Semaphore(concurrency)
         self._next_check: dict[str, float] = {}
+        self._key_locks: dict[str, asyncio.Lock] = {}
         self._stop = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
 
@@ -46,9 +47,15 @@ class UsageMonitor:
         await task
         self._task = None
 
-    async def check_key(self, pool: PoolRuntime, key: KeyRuntime) -> None:
-        async with self._semaphore:
-            await self._check_key(pool, key)
+    async def check_key(
+        self,
+        pool: PoolRuntime,
+        key: KeyRuntime,
+        *,
+        source: UsageSnapshotSource,
+    ) -> None:
+        async with self._semaphore, self._key_locks.setdefault(key.id, asyncio.Lock()):
+            await self._check_key(pool, key, source=source)
 
     async def _run(self) -> None:
         while not self._stop.is_set():
@@ -62,7 +69,15 @@ class UsageMonitor:
                     if not key.enabled or now < self._next_check.get(key.id, 0):
                         continue
                     self._next_check[key.id] = now + pool.monitor_interval_seconds
-                    checks.append(asyncio.create_task(self.check_key(pool, key)))
+                    checks.append(
+                        asyncio.create_task(
+                            self.check_key(
+                                pool,
+                                key,
+                                source=UsageSnapshotSource.AUTOMATIC,
+                            )
+                        )
+                    )
             if checks:
                 await asyncio.gather(*checks, return_exceptions=True)
             self._next_check = {
@@ -70,10 +85,21 @@ class UsageMonitor:
                 for key_id, due in self._next_check.items()
                 if key_id in existing_ids
             }
+            self._key_locks = {
+                key_id: lock
+                for key_id, lock in self._key_locks.items()
+                if key_id in existing_ids or lock.locked()
+            }
             with suppress(TimeoutError):
                 await asyncio.wait_for(self._stop.wait(), timeout=5)
 
-    async def _check_key(self, pool: PoolRuntime, key: KeyRuntime) -> None:
+    async def _check_key(
+        self,
+        pool: PoolRuntime,
+        key: KeyRuntime,
+        *,
+        source: UsageSnapshotSource,
+    ) -> None:
         checked_at = utc_now()
         async with pool.lock:
             consumed_before_check = key.local_consumed
@@ -95,15 +121,17 @@ class UsageMonitor:
                     payload,
                     checked_at,
                     consumed_before_check,
+                    source,
                 )
                 return
-            await self._apply_failure(pool, key, status_code, checked_at)
+            await self._apply_failure(pool, key, status_code, checked_at, source)
         except (httpx2.HTTPError, ValueError, TypeError) as error:
             logger.warning("Usage check failed for key {}: {}", key.id, type(error).__name__)
             await self._persist_result(
                 pool,
                 key,
                 checked_at=checked_at,
+                source=source,
                 status=KeyStatus.CHECK_FAILED,
                 error=type(error).__name__,
             )
@@ -115,6 +143,7 @@ class UsageMonitor:
         payload: dict[str, Any],
         checked_at,
         consumed_before_check: int,
+        source: UsageSnapshotSource,
     ) -> None:
         key_data = _optional_dict(payload.get("key"))
         account = _optional_dict(payload.get("account"))
@@ -125,28 +154,31 @@ class UsageMonitor:
         account_plan_limit = _optional_int(account.get("plan_limit"))
         paygo_usage = _optional_int(account.get("paygo_usage"))
         paygo_limit = _optional_int(account.get("paygo_limit"))
-        status = status_for_quota(
-            calculate_quota(
-                key_usage=usage,
-                key_limit=usage_limit,
-                account_plan_usage=account_plan_usage,
-                account_plan_limit=account_plan_limit,
-                paygo_usage=paygo_usage,
-                paygo_limit=paygo_limit,
-            )
+        quota = calculate_quota(
+            key_usage=usage,
+            key_limit=usage_limit,
+            account_plan_usage=account_plan_usage,
+            account_plan_limit=account_plan_limit,
+            paygo_usage=paygo_usage,
+            paygo_limit=paygo_limit,
         )
         await self._persist_result(
             pool,
             key,
             checked_at=checked_at,
-            status=status,
-            usage=usage,
-            usage_limit=usage_limit,
-            account_plan=account_plan,
-            account_plan_usage=account_plan_usage,
-            account_plan_limit=account_plan_limit,
-            paygo_usage=paygo_usage,
-            paygo_limit=paygo_limit,
+            source=source,
+            status=status_for_quota(quota),
+            observation=UsageObservation(
+                usage=usage,
+                usage_limit=usage_limit,
+                account_plan=account_plan,
+                account_plan_usage=account_plan_usage,
+                account_plan_limit=account_plan_limit,
+                paygo_usage=paygo_usage,
+                paygo_limit=paygo_limit,
+                effective_remaining=quota.effective_remaining,
+            ),
+            quota=quota,
             consumed_before_check=consumed_before_check,
         )
 
@@ -156,12 +188,14 @@ class UsageMonitor:
         key: KeyRuntime,
         status_code: int,
         checked_at,
+        source: UsageSnapshotSource,
     ) -> None:
         status = key_status_for_http_error(status_code) or KeyStatus.CHECK_FAILED
         await self._persist_result(
             pool,
             key,
             checked_at=checked_at,
+            source=source,
             status=status,
             error=f"usage_http_{status_code}",
         )
@@ -172,14 +206,10 @@ class UsageMonitor:
         key: KeyRuntime,
         *,
         checked_at,
+        source: UsageSnapshotSource,
         status: KeyStatus,
-        usage: int | None = None,
-        usage_limit: int | None = None,
-        account_plan: str | None = None,
-        account_plan_usage: int | None = None,
-        account_plan_limit: int | None = None,
-        paygo_usage: int | None = None,
-        paygo_limit: int | None = None,
+        observation: UsageObservation | None = None,
+        quota: QuotaState | None = None,
         error: str | None = None,
         consumed_before_check: int | None = None,
     ) -> None:
@@ -190,43 +220,31 @@ class UsageMonitor:
             key.status = status.value
             key.last_checked_at = checked_at
             key.last_error = error
-            if status in {KeyStatus.AVAILABLE, KeyStatus.LOW_QUOTA, KeyStatus.EXHAUSTED}:
+            if observation is not None and quota is not None:
                 confirmed_local_consumption = _confirmed_local_consumption(
                     previous_usage=key.usage,
-                    current_usage=usage,
+                    current_usage=observation.usage,
                     local_consumed_before_check=consumed_before_check,
                 )
-                key.usage = usage
-                key.usage_limit = usage_limit
-                key.account_plan = account_plan
-                key.account_plan_usage = account_plan_usage
-                key.account_plan_limit = account_plan_limit
-                key.paygo_usage = paygo_usage
-                key.paygo_limit = paygo_limit
-                key.synced_remaining = calculate_quota(
-                    key_usage=usage,
-                    key_limit=usage_limit,
-                    account_plan_usage=account_plan_usage,
-                    account_plan_limit=account_plan_limit,
-                    paygo_usage=paygo_usage,
-                    paygo_limit=paygo_limit,
-                ).effective_remaining
+                key.usage = observation.usage
+                key.usage_limit = observation.usage_limit
+                key.account_plan = observation.account_plan
+                key.account_plan_usage = observation.account_plan_usage
+                key.account_plan_limit = observation.account_plan_limit
+                key.paygo_usage = observation.paygo_usage
+                key.paygo_limit = observation.paygo_limit
+                key.synced_remaining = quota.effective_remaining
                 key.local_consumed = max(
                     key.local_consumed - confirmed_local_consumption,
                     0,
                 )
-        self._events.emit_usage(
-            UsageSnapshotEvent(
+        self._events.emit_usage_check(
+            UsageCheckEvent(
                 key_id=key.id,
                 checked_at=checked_at,
+                source=source,
                 status=status.value,
-                usage=usage,
-                usage_limit=usage_limit,
-                account_plan=account_plan,
-                account_plan_usage=account_plan_usage,
-                account_plan_limit=account_plan_limit,
-                paygo_usage=paygo_usage,
-                paygo_limit=paygo_limit,
+                observation=observation,
                 error=error,
             )
         )

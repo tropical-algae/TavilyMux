@@ -1,5 +1,6 @@
 import json
 from collections.abc import AsyncIterator, Callable, Coroutine
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -10,7 +11,9 @@ from fastapi import FastAPI
 
 from tavily_mux.app import create_app
 from tavily_mux.common.config import EndpointSettings, Settings
-from tavily_mux.persistence.models import TaskAffinity
+from tavily_mux.common.time import utc_now
+from tavily_mux.domain.enums import KeyStatus, UsageSnapshotSource
+from tavily_mux.persistence.models import TaskAffinity, UsageSnapshot
 from tavily_mux.services.bootstrap import ApplicationContext
 
 
@@ -507,7 +510,7 @@ async def test_transport_failures_try_each_key_then_return_gateway_error(
     assert calls == 2
 
 
-async def test_manual_usage_check_updates_key_and_timeline(
+async def test_timeline_uses_only_automatic_usage_checks(
     app_client: tuple[FastAPI, httpx2.AsyncClient],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -533,6 +536,7 @@ async def test_manual_usage_check_updates_key_and_timeline(
         )
 
     context: ApplicationContext = app.state.context
+    await context.usage.stop()
     replace_send(monkeypatch, context, fake_send)
     checked = await client.post(
         f"/api/v1/pools/{pool_id}/keys/{key_id}/check",
@@ -544,8 +548,74 @@ async def test_manual_usage_check_updates_key_and_timeline(
     assert checked.json()["usage"] == 91
     assert checked.json()["estimated_remaining"] == 9
     timeline = await client.get(f"/api/v1/pools/{pool_id}/keys/{key_id}/usage")
-    assert len(timeline.json()) == 1
-    assert timeline.json()[0]["account_plan_limit"] == 100
+    assert timeline.json()["points"] == []
+
+    with context.database.session() as session:
+        manual_snapshot = session.query(UsageSnapshot).one()
+        assert manual_snapshot.source == UsageSnapshotSource.MANUAL.value
+        assert manual_snapshot.effective_remaining == 9
+
+    pool = context.runtime.snapshot.pools[pool_id]
+    await context.usage.check_key(
+        pool,
+        pool.keys[key_id],
+        source=UsageSnapshotSource.AUTOMATIC,
+    )
+    await context.events.flush()
+    with context.database.session() as session:
+        session.add(
+            UsageSnapshot(
+                key_id=key_id,
+                captured_at=utc_now() - timedelta(hours=2),
+                source=UsageSnapshotSource.AUTOMATIC.value,
+                effective_remaining=50,
+                status=KeyStatus.AVAILABLE.value,
+            )
+        )
+        session.commit()
+    timeline = await client.get(f"/api/v1/pools/{pool_id}/keys/{key_id}/usage?range_minutes=60")
+    assert timeline.json()["range_minutes"] == 60
+    assert timeline.json()["points"][0]["captured_at"].endswith("Z")
+    assert [point["effective_remaining"] for point in timeline.json()["points"]] == [9]
+
+    wider_timeline = await client.get(
+        f"/api/v1/pools/{pool_id}/keys/{key_id}/usage?range_minutes=180"
+    )
+    assert [point["effective_remaining"] for point in wider_timeline.json()["points"]] == [
+        50,
+        9,
+    ]
+
+
+async def test_failed_automatic_check_does_not_create_a_quota_snapshot(
+    app_client: tuple[FastAPI, httpx2.AsyncClient],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app, client = app_client
+    pool_id, _ = await provision_pool(client)
+    context: ApplicationContext = app.state.context
+    await context.usage.stop()
+
+    async def fake_send(*args: Any, **kwargs: Any) -> httpx2.Response:
+        return httpx2.Response(
+            503,
+            request=httpx2.Request("GET", "https://upstream.test/usage"),
+        )
+
+    replace_send(monkeypatch, context, fake_send)
+    pool = context.runtime.snapshot.pools[pool_id]
+    key = next(iter(pool.keys.values()))
+    await context.usage.check_key(
+        pool,
+        key,
+        source=UsageSnapshotSource.AUTOMATIC,
+    )
+    await context.events.flush()
+
+    timeline = await client.get(f"/api/v1/pools/{pool_id}/keys/{key.id}/usage")
+    assert timeline.json()["points"] == []
+    with context.database.session() as session:
+        assert session.query(UsageSnapshot).count() == 0
 
 
 async def test_usage_check_uses_account_quota_for_an_unlimited_key(
@@ -577,6 +647,7 @@ async def test_usage_check_uses_account_quota_for_an_unlimited_key(
         )
 
     context: ApplicationContext = app.state.context
+    await context.usage.stop()
     replace_send(monkeypatch, context, fake_send)
     checked = await client.post(
         f"/api/v1/pools/{pool_id}/keys/{key_id}/check",
@@ -623,7 +694,7 @@ async def test_usage_check_uses_account_quota_for_an_unlimited_key(
     assert exhausted.json()["estimated_remaining"] == 0
 
     timeline = await client.get(f"/api/v1/pools/{pool_id}/keys/{key_id}/usage")
-    assert [item["estimated_remaining"] for item in timeline.json()] == [993, 993, 992, 0]
+    assert timeline.json()["points"] == []
 
 
 async def test_pool_without_keys_returns_clear_service_error(

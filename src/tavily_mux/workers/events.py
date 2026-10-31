@@ -1,6 +1,8 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from tavily_mux.domain.enums import UsageSnapshotSource
+
 
 @dataclass(frozen=True, slots=True)
 class ProxyAttemptEvent:
@@ -32,10 +34,7 @@ class TaskAffinityEvent:
 
 
 @dataclass(frozen=True, slots=True)
-class UsageSnapshotEvent:
-    key_id: str
-    checked_at: datetime
-    status: str
+class UsageObservation:
     usage: int | None = None
     usage_limit: int | None = None
     account_plan: str | None = None
@@ -43,6 +42,16 @@ class UsageSnapshotEvent:
     account_plan_limit: int | None = None
     paygo_usage: int | None = None
     paygo_limit: int | None = None
+    effective_remaining: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class UsageCheckEvent:
+    key_id: str
+    checked_at: datetime
+    source: UsageSnapshotSource
+    status: str
+    observation: UsageObservation | None = None
     error: str | None = None
 
 

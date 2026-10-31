@@ -5,7 +5,6 @@ from loguru import logger
 from sqlalchemy.orm import Session
 
 from tavily_mux.common.time import utc_now
-from tavily_mux.domain.enums import KeyStatus
 from tavily_mux.persistence.database import Database
 from tavily_mux.persistence.models import (
     ProxyAttempt,
@@ -18,11 +17,11 @@ from tavily_mux.persistence.models import (
 from tavily_mux.workers.events import (
     ProxyRequestEvent,
     TaskAffinityEvent,
-    UsageSnapshotEvent,
+    UsageCheckEvent,
 )
 
 _STOP = object()
-type PersistEvent = ProxyRequestEvent | TaskAffinityEvent | UsageSnapshotEvent
+type PersistEvent = ProxyRequestEvent | TaskAffinityEvent | UsageCheckEvent
 
 
 class EventWriter:
@@ -66,8 +65,8 @@ class EventWriter:
             label="task affinity",
         )
 
-    def emit_usage(self, event: UsageSnapshotEvent) -> bool:
-        return self._emit(event, label="usage snapshot")
+    def emit_usage_check(self, event: UsageCheckEvent) -> bool:
+        return self._emit(event, label="usage check")
 
     def _emit(self, event: PersistEvent, *, label: str) -> bool:
         try:
@@ -106,9 +105,7 @@ class EventWriter:
 
     def _write(self, events: list[PersistEvent | object]) -> None:
         state_events = [
-            event
-            for event in events
-            if isinstance(event, ProxyRequestEvent | UsageSnapshotEvent)
+            event for event in events if isinstance(event, ProxyRequestEvent | UsageCheckEvent)
         ]
         affinity_events = {
             (event.pool_id, event.resource_id): event
@@ -120,8 +117,8 @@ class EventWriter:
         try:
             with self._database.session() as session:
                 for event in state_events:
-                    if isinstance(event, UsageSnapshotEvent):
-                        self._write_usage(session, event)
+                    if isinstance(event, UsageCheckEvent):
+                        self._write_usage_check(session, event)
                         continue
                     request_row = ProxyRequest(
                         id=event.request_id,
@@ -190,35 +187,35 @@ class EventWriter:
             logger.exception("Unable to persist event batch")
 
     @staticmethod
-    def _write_usage(session: Session, event: UsageSnapshotEvent) -> None:
+    def _write_usage_check(session: Session, event: UsageCheckEvent) -> None:
         row = session.get(TavilyKey, event.key_id)
         if row is None:
             return
         row.status = event.status
         row.last_checked_at = event.checked_at
         row.last_error = event.error
-        if event.status in {
-            KeyStatus.AVAILABLE.value,
-            KeyStatus.LOW_QUOTA.value,
-            KeyStatus.EXHAUSTED.value,
-        }:
-            row.usage = event.usage
-            row.usage_limit = event.usage_limit
-            row.account_plan = event.account_plan
-            row.account_plan_usage = event.account_plan_usage
-            row.account_plan_limit = event.account_plan_limit
-            row.paygo_usage = event.paygo_usage
-            row.paygo_limit = event.paygo_limit
+        observation = event.observation
+        if observation is None:
+            return
+        row.usage = observation.usage
+        row.usage_limit = observation.usage_limit
+        row.account_plan = observation.account_plan
+        row.account_plan_usage = observation.account_plan_usage
+        row.account_plan_limit = observation.account_plan_limit
+        row.paygo_usage = observation.paygo_usage
+        row.paygo_limit = observation.paygo_limit
         session.add(
             UsageSnapshot(
                 key_id=event.key_id,
                 captured_at=event.checked_at,
-                usage=row.usage,
-                usage_limit=row.usage_limit,
-                account_plan_usage=row.account_plan_usage,
-                account_plan_limit=row.account_plan_limit,
-                paygo_usage=row.paygo_usage,
-                paygo_limit=row.paygo_limit,
+                source=event.source.value,
+                usage=observation.usage,
+                usage_limit=observation.usage_limit,
+                account_plan_usage=observation.account_plan_usage,
+                account_plan_limit=observation.account_plan_limit,
+                paygo_usage=observation.paygo_usage,
+                paygo_limit=observation.paygo_limit,
+                effective_remaining=observation.effective_remaining,
                 status=event.status,
             )
         )

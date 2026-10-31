@@ -3,11 +3,9 @@ from urllib.parse import urlsplit, urlunsplit
 from sqlalchemy.orm import Session
 
 from tavily_mux.common.security import SecretManager
-from tavily_mux.domain.enums import KeyStatus
 from tavily_mux.domain.quota import QuotaState, calculate_quota
-from tavily_mux.persistence.models import Pool, TavilyKey, UsageSnapshot
+from tavily_mux.persistence.models import Pool, TavilyKey
 from tavily_mux.runtime.registry import ROUTABLE_STATUSES
-from tavily_mux.services.control.models import UsageSnapshotResponse
 from tavily_mux.services.errors import NotFoundError
 
 
@@ -80,33 +78,6 @@ def pool_status(pool: Pool, key_rows: list[TavilyKey]) -> str:
     if available < len(key_rows):
         return "degraded"
     return "normal"
-
-
-def usage_snapshot_response(item: UsageSnapshot) -> UsageSnapshotResponse:
-    quota = calculate_stored_quota(
-        usage=item.usage,
-        usage_limit=item.usage_limit,
-        account_plan_usage=item.account_plan_usage,
-        account_plan_limit=item.account_plan_limit,
-        paygo_usage=item.paygo_usage,
-        paygo_limit=item.paygo_limit,
-    )
-    return UsageSnapshotResponse(
-        captured_at=item.captured_at,
-        usage=item.usage,
-        usage_limit=item.usage_limit,
-        account_plan_usage=item.account_plan_usage,
-        account_plan_limit=item.account_plan_limit,
-        paygo_usage=item.paygo_usage,
-        paygo_limit=item.paygo_limit,
-        key_remaining=quota.key_remaining,
-        account_plan_remaining=quota.account_plan_remaining,
-        paygo_remaining=quota.paygo_remaining,
-        account_remaining=quota.account_remaining,
-        estimated_remaining=quota.effective_remaining,
-        quota_bottleneck=quota.bottleneck,
-        status=KeyStatus(item.status),
-    )
 
 
 def require_pool(session: Session, pool_id: str) -> Pool:

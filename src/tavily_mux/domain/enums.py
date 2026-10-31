@@ -22,3 +22,9 @@ class QuotaBottleneck(StrEnum):
     KEY = "key"
     ACCOUNT = "account"
     BOTH = "both"
+
+
+class UsageSnapshotSource(StrEnum):
+    AUTOMATIC = "automatic"
+    MANUAL = "manual"
+    LEGACY = "legacy"

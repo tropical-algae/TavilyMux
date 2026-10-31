@@ -211,21 +211,16 @@ class TavilyKeyResponse(BaseModel):
     created_at: datetime
 
 
-class UsageSnapshotResponse(BaseModel):
+class UsageTimelinePoint(BaseModel):
     captured_at: datetime
-    usage: int | None
-    usage_limit: int | None
-    account_plan_usage: int | None
-    account_plan_limit: int | None
-    paygo_usage: int | None
-    paygo_limit: int | None
-    key_remaining: int | None
-    account_plan_remaining: int | None
-    paygo_remaining: int | None
-    account_remaining: int | None
-    estimated_remaining: int | None
-    quota_bottleneck: QuotaBottleneck
-    status: KeyStatus
+    effective_remaining: int | None
+
+
+class UsageTimelineResponse(BaseModel):
+    starts_at: datetime
+    ends_at: datetime
+    range_minutes: int
+    points: list[UsageTimelinePoint]
 
 
 class ProxyAttemptResponse(BaseModel):

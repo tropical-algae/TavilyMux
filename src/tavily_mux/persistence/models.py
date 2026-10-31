@@ -15,6 +15,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from tavily_mux.common.time import utc_now
+from tavily_mux.domain.enums import UsageSnapshotSource
 from tavily_mux.persistence.base import Base
 
 
@@ -45,7 +46,7 @@ class SystemSettings(TimestampMixin, Base):
     http_proxy_encrypted: Mapped[str | None] = mapped_column(Text)
     https_proxy_encrypted: Mapped[str | None] = mapped_column(Text)
     allow_direct_fallback: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    monitor_interval_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=300)
+    monitor_interval_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=900)
     request_timeout_seconds: Mapped[float] = mapped_column(Float, nullable=False, default=60.0)
     max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
     log_retention_days: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
@@ -119,7 +120,14 @@ class TavilyKey(TimestampMixin, Base):
 
 class UsageSnapshot(Base):
     __tablename__ = "usage_snapshots"
-    __table_args__ = (Index("ix_usage_snapshots_key_time", "key_id", "captured_at"),)
+    __table_args__ = (
+        Index(
+            "ix_usage_snapshots_key_source_time",
+            "key_id",
+            "source",
+            "captured_at",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     key_id: Mapped[str] = mapped_column(
@@ -128,12 +136,18 @@ class UsageSnapshot(Base):
     captured_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now
     )
+    source: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default=UsageSnapshotSource.LEGACY.value,
+    )
     usage: Mapped[int | None] = mapped_column(Integer)
     usage_limit: Mapped[int | None] = mapped_column(Integer)
     account_plan_usage: Mapped[int | None] = mapped_column(Integer)
     account_plan_limit: Mapped[int | None] = mapped_column(Integer)
     paygo_usage: Mapped[int | None] = mapped_column(Integer)
     paygo_limit: Mapped[int | None] = mapped_column(Integer)
+    effective_remaining: Mapped[int | None] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(32), nullable=False)
 
 

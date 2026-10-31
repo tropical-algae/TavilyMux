@@ -3,13 +3,15 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Request, Response, status
 
 from tavily_mux.api.dependencies import AdminDep, CsrfDep, SessionDep, get_context
+from tavily_mux.domain.enums import UsageSnapshotSource
 from tavily_mux.services.control import keys as key_service
+from tavily_mux.services.control import usage as usage_service
 from tavily_mux.services.control.models import (
     TavilyKeyBulkCreate,
     TavilyKeyCreate,
     TavilyKeyResponse,
     TavilyKeyUpdate,
-    UsageSnapshotResponse,
+    UsageTimelineResponse,
 )
 
 router = APIRouter()
@@ -114,7 +116,7 @@ async def check_tavily_key(
             key_id,
             context.runtime,
         )
-    await context.usage.check_key(pool, key)
+    await context.usage.check_key(pool, key, source=UsageSnapshotSource.MANUAL)
     await context.events.flush()
     session.expire_all()
     return key_service.get_tavily_key(
@@ -144,12 +146,17 @@ async def delete_tavily_key(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.get("/{key_id}/usage", response_model=list[UsageSnapshotResponse])
+@router.get("/{key_id}/usage", response_model=UsageTimelineResponse)
 async def get_key_usage(
     pool_id: str,
     key_id: str,
     session: SessionDep,
     _: AdminDep,
-    limit: Annotated[int, Query(ge=1, le=5000)] = 500,
-) -> list[UsageSnapshotResponse]:
-    return key_service.list_usage_snapshots(session, pool_id, key_id, limit=limit)
+    range_minutes: Annotated[int, Query(ge=1, le=10_080)] = 1_440,
+) -> UsageTimelineResponse:
+    return usage_service.get_usage_timeline(
+        session,
+        pool_id,
+        key_id,
+        range_minutes=range_minutes,
+    )
