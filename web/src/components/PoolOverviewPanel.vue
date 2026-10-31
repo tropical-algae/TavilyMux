@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed } from "vue"
 
+import { QUOTA_TIMELINE_RANGES } from "../composables/useQuotaTimeline"
 import { useI18n } from "../i18n"
-import type { PaginatedLogs, Pool, TavilyKey, UsageSnapshot } from "../types/api"
+import type { PaginatedLogs, Pool, TavilyKey, UsageTimeline as Timeline } from "../types/api"
 import { formatDate, formatLatency, formatNumber } from "../utils/format"
 import EmptyState from "./EmptyState.vue"
 import LoadingSkeleton from "./LoadingSkeleton.vue"
 import SelectControl from "./SelectControl.vue"
+import UiButton from "./UiButton.vue"
 import UsageTimeline from "./UsageTimeline.vue"
 
 const { t } = useI18n()
@@ -15,16 +17,29 @@ const props = defineProps<{
   pool: Pool
   keys: TavilyKey[]
   logs: PaginatedLogs | null
-  snapshots: UsageSnapshot[]
+  timeline: Timeline | null
+  timelineRangeMinutes: number
+  timelineError: string
   selectedKeyId: string
   showUsageSkeleton: boolean
 }>()
 
 const emit = defineEmits<{
   "update:selectedKeyId": [value: string]
+  "update:timelineRangeMinutes": [value: number]
+  retryTimeline: []
 }>()
 
 const keyOptions = computed(() => props.keys.map((key) => ({ value: key.id, label: key.name })))
+const currentKey = computed(
+  () => props.keys.find((key) => key.id === props.selectedKeyId) ?? null,
+)
+const rangeOptions = computed(() =>
+  QUOTA_TIMELINE_RANGES.map((value) => ({
+    value,
+    label: t(`timeline.range${value}`),
+  })),
+)
 </script>
 
 <template>
@@ -50,21 +65,38 @@ const keyOptions = computed(() => props.keys.map((key) => ({ value: key.id, labe
   </section>
 
   <section class="panel">
-    <div class="section-heading">
+    <div class="section-heading section-heading--timeline">
       <div>
         <h2>{{ t("pool.overview.timelineTitle") }}</h2>
         <p>{{ t("pool.overview.timelineDescription") }}</p>
       </div>
-      <SelectControl
-        v-if="keys.length"
-        :model-value="selectedKeyId"
-        :options="keyOptions"
-        :aria-label="t('pool.overview.selectKey')"
-        @update:model-value="emit('update:selectedKeyId', $event)"
-      />
+      <div v-if="keys.length" class="timeline-toolbar">
+        <div class="segmented timeline-range" :aria-label="t('timeline.rangeLabel')">
+          <button
+            v-for="option in rangeOptions"
+            :key="option.value"
+            type="button"
+            :class="{ active: timelineRangeMinutes === option.value }"
+            :aria-pressed="timelineRangeMinutes === option.value"
+            @click="emit('update:timelineRangeMinutes', option.value)"
+          >
+            {{ option.label }}
+          </button>
+        </div>
+        <SelectControl
+          :model-value="selectedKeyId"
+          :options="keyOptions"
+          :aria-label="t('pool.overview.selectKey')"
+          @update:model-value="emit('update:selectedKeyId', $event)"
+        />
+      </div>
     </div>
     <LoadingSkeleton v-if="showUsageSkeleton" class="skeleton--embedded" :rows="3" />
-    <UsageTimeline v-else :snapshots="snapshots" />
+    <div v-else-if="timelineError" class="inline-error inline-error--embedded">
+      <p>{{ timelineError }}</p>
+      <UiButton size="small" @click="emit('retryTimeline')">{{ t("common.retry") }}</UiButton>
+    </div>
+    <UsageTimeline v-else :timeline="timeline" :current-key="currentKey" />
   </section>
 
   <section class="panel">

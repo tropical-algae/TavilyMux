@@ -21,7 +21,7 @@ const pools = [
     requests_today: 1032,
     success_rate_today: 98.2,
     last_used_at: "2026-10-28T12:05:00Z",
-    monitor_interval_seconds: 300,
+    monitor_interval_seconds: 900,
     max_attempts: 3,
     concurrency_limit: 200,
     rpm_limit: 1200,
@@ -45,7 +45,7 @@ const pools = [
     requests_today: 216,
     success_rate_today: 91.7,
     last_used_at: "2026-10-28T12:03:00Z",
-    monitor_interval_seconds: 600,
+    monitor_interval_seconds: 900,
     max_attempts: 3,
     concurrency_limit: 60,
     rpm_limit: null,
@@ -128,22 +128,15 @@ const relayKeys = [
   },
 ]
 
-const usage = Array.from({ length: 12 }, (_, index) => ({
-  captured_at: `2026-10-28T${String(index + 1).padStart(2, "0")}:00:00Z`,
-  usage: 1850 + index * 30,
-  usage_limit: null,
-  account_plan_usage: 1850 + index * 30,
-  account_plan_limit: 10000,
-  paygo_usage: 0,
-  paygo_limit: 0,
-  key_remaining: null,
-  account_plan_remaining: 8150 - index * 30,
-  paygo_remaining: 0,
-  account_remaining: 8150 - index * 30,
-  estimated_remaining: 8150 - index * 30,
-  quota_bottleneck: "account",
-  status: "available",
-}))
+const usage = {
+  starts_at: "2026-10-28T00:00:00Z",
+  ends_at: "2026-10-29T00:00:00Z",
+  range_minutes: 1440,
+  points: Array.from({ length: 12 }, (_, index) => ({
+    captured_at: `2026-10-28T${String(index + 1).padStart(2, "0")}:00:00Z`,
+    effective_remaining: 8150 - index * 30,
+  })),
+}
 
 const logs = {
   total: 3,
@@ -224,7 +217,7 @@ async function installRoutes(page, authenticated) {
           http_proxy: "http://host.docker.internal:7890",
           https_proxy: "http://host.docker.internal:7890",
           allow_direct_fallback: false,
-          monitor_interval_seconds: 300,
+          monitor_interval_seconds: 900,
           request_timeout_seconds: 60,
           max_attempts: 3,
           log_retention_days: 30,
@@ -362,6 +355,20 @@ try {
     { width: 1440, height: 1000 },
     "/pools/pool-primary",
     true,
+  )
+  await capture(
+    browser,
+    "pool-timeline-hover-desktop",
+    { width: 1440, height: 1000 },
+    "/pools/pool-primary",
+    true,
+    async (page) => {
+      const plot = page.locator(".usage-chart__plot")
+      const bounds = await plot.boundingBox()
+      if (!bounds) throw new Error("Timeline plot is not visible")
+      await page.mouse.move(bounds.x + bounds.width * 0.42, bounds.y + bounds.height * 0.5)
+      await page.locator(".usage-chart__tooltip").waitFor()
+    },
   )
   await capture(
     browser,

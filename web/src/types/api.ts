@@ -128,21 +128,16 @@ export interface TavilyKey {
   created_at: string
 }
 
-export interface UsageSnapshot {
+export interface UsageTimelinePoint {
   captured_at: string
-  usage: number | null
-  usage_limit: number | null
-  account_plan_usage: number | null
-  account_plan_limit: number | null
-  paygo_usage: number | null
-  paygo_limit: number | null
-  key_remaining: number | null
-  account_plan_remaining: number | null
-  paygo_remaining: number | null
-  account_remaining: number | null
-  estimated_remaining: number | null
-  quota_bottleneck: QuotaBottleneck
-  status: KeyStatus
+  effective_remaining: number | null
+}
+
+export interface UsageTimeline {
+  starts_at: string
+  ends_at: string
+  range_minutes: number
+  points: UsageTimelinePoint[]
 }
 
 export interface ProxyAttempt {

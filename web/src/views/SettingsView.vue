@@ -26,7 +26,7 @@ const form = reactive({
   http_proxy: "",
   https_proxy: "",
   allow_direct_fallback: false,
-  monitor_interval_seconds: 300,
+  monitor_interval_seconds: 900,
   request_timeout_seconds: 60,
   max_attempts: 3,
   log_retention_days: 30,

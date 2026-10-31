@@ -35,7 +35,7 @@ const form = reactive({
   name: "",
   description: "",
   strategy: "max_remaining" as RoutingStrategy,
-  monitor_interval_seconds: 300,
+  monitor_interval_seconds: 900,
   max_attempts: 3,
   concurrency_limit: null as number | null,
   rpm_limit: null as number | null,

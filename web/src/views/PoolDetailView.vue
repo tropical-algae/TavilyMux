@@ -24,16 +24,10 @@ import RequestLogList from "../components/RequestLogList.vue"
 import StatusBadge from "../components/StatusBadge.vue"
 import UiButton from "../components/UiButton.vue"
 import { useLoadingBoundary } from "../composables/useLoadingBoundary"
+import { useQuotaTimeline } from "../composables/useQuotaTimeline"
 import { useI18n } from "../i18n"
 import { useToastStore } from "../stores/toasts"
-import type {
-  CreatedRelayKey,
-  PaginatedLogs,
-  Pool,
-  RelayKey,
-  TavilyKey,
-  UsageSnapshot,
-} from "../types/api"
+import type { CreatedRelayKey, PaginatedLogs, Pool, RelayKey, TavilyKey } from "../types/api"
 
 type Tab = "overview" | "keys" | "logs" | "access" | "settings"
 
@@ -45,14 +39,18 @@ const pool = ref<Pool | null>(null)
 const keys = ref<TavilyKey[]>([])
 const relayKeys = ref<RelayKey[]>([])
 const logs = ref<PaginatedLogs | null>(null)
-const snapshots = ref<UsageSnapshot[]>([])
 const selectedKeyId = ref("")
 const activeTab = ref<Tab>("overview")
 const expandedLogs = ref(new Set<string>())
 const { run: runLoad, showSkeleton } = useLoadingBoundary()
-const { run: runUsageLoad, showSkeleton: showUsageSkeleton } = useLoadingBoundary({
-  skeletonOnRefresh: true,
-})
+const {
+  error: timelineError,
+  load: loadTimeline,
+  rangeMinutes: timelineRangeMinutes,
+  setRange: setTimelineRange,
+  showSkeleton: showUsageSkeleton,
+  timeline,
+} = useQuotaTimeline()
 const busyKey = ref("")
 const error = ref("")
 const keyFormOpen = ref(false)
@@ -73,7 +71,6 @@ const keyForm = reactive({ name: "", api_key: "", bulk: "" })
 const relayName = ref("")
 const oneTimeRelay = ref<CreatedRelayKey | null>(null)
 const toasts = useToastStore()
-const hydratingUsage = ref(false)
 
 const canAddKeys = computed(() =>
   keyMode.value === "single"
@@ -122,40 +119,15 @@ async function load(): Promise<void> {
       ])
       const selectedKey =
         keyResponse.data.find((key) => key.id === selectedKeyId.value) ?? keyResponse.data[0]
-      const usage = selectedKey
-        ? await api
-            .get<UsageSnapshot[]>(`/pools/${poolId.value}/keys/${selectedKey.id}/usage`)
-            .then((response) => response.data)
-            .catch(() => [])
-        : []
 
       pool.value = poolResponse.data
       keys.value = keyResponse.data
       relayKeys.value = relayResponse.data
       logs.value = logResponse.data
-      hydratingUsage.value = true
       selectedKeyId.value = selectedKey?.id ?? ""
-      snapshots.value = usage
-      hydratingUsage.value = false
       error.value = ""
     } catch (cause) {
       error.value = errorMessage(cause, t("pool.detail.loadError"))
-    }
-  })
-}
-
-async function loadUsage(keyId: string): Promise<void> {
-  await runUsageLoad(async () => {
-    if (!keyId) {
-      snapshots.value = []
-      return
-    }
-    try {
-      snapshots.value = (
-        await api.get<UsageSnapshot[]>(`/pools/${poolId.value}/keys/${keyId}/usage`)
-      ).data
-    } catch {
-      snapshots.value = []
     }
   })
 }
@@ -207,7 +179,6 @@ async function checkKey(key: TavilyKey): Promise<void> {
     const checked = await api.post<TavilyKey>(`/pools/${poolId.value}/keys/${key.id}/check`)
     const index = keys.value.findIndex((item) => item.id === key.id)
     if (index >= 0) keys.value[index] = checked.data
-    if (selectedKeyId.value === key.id) await loadUsage(key.id)
     if (checked.data.status === "check_failed") {
       toasts.show(
         t("pool.detail.checkFailed", {
@@ -388,13 +359,9 @@ function toggleLog(logId: string): void {
   expandedLogs.value = next
 }
 
-watch(
-  selectedKeyId,
-  (value) => {
-    if (!hydratingUsage.value) void loadUsage(value)
-  },
-  { flush: "sync" },
-)
+watch([selectedKeyId, timelineRangeMinutes], ([keyId]) => {
+  void loadTimeline(poolId.value, keyId)
+})
 onMounted(load)
 </script>
 
@@ -433,11 +400,15 @@ onMounted(load)
       <PoolOverviewPanel
         v-if="activeTab === 'overview'"
         v-model:selected-key-id="selectedKeyId"
+        :timeline-range-minutes="timelineRangeMinutes"
         :pool="pool"
         :keys="keys"
         :logs="logs"
-        :snapshots="snapshots"
+        :timeline="timeline"
+        :timeline-error="timelineError"
         :show-usage-skeleton="showUsageSkeleton"
+        @update:timeline-range-minutes="setTimelineRange"
+        @retry-timeline="loadTimeline(poolId, selectedKeyId)"
       />
 
       <PoolKeysPanel

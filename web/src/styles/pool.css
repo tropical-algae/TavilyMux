@@ -476,6 +476,33 @@ tbody tr:hover {
   margin-top: 18px;
 }
 
+.timeline-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.timeline-toolbar > .select-control {
+  width: min(230px, 32vw);
+}
+
+.timeline-range {
+  height: var(--field-height);
+  align-items: stretch;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.timeline-range button {
+  min-height: 0;
+}
+
+.inline-error--embedded {
+  margin-top: 18px;
+}
+
 .usage-timeline__summary {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -523,7 +550,10 @@ tbody tr:hover {
 }
 
 .usage-chart__plot {
+  position: relative;
   min-width: 0;
+  cursor: crosshair;
+  touch-action: pan-y;
 }
 
 .usage-chart__plot svg {
@@ -531,6 +561,8 @@ tbody tr:hover {
   width: 100%;
   height: 100%;
   overflow: visible;
+  pointer-events: none;
+  user-select: none;
 }
 
 .usage-chart line {
@@ -546,6 +578,98 @@ tbody tr:hover {
   stroke-linejoin: round;
   stroke-width: 1.8;
   vector-effect: non-scaling-stroke;
+}
+
+.usage-chart__guide,
+.usage-chart__marker,
+.usage-chart__tooltip {
+  position: absolute;
+  pointer-events: none;
+}
+
+.usage-chart__guide {
+  z-index: 1;
+  top: 5%;
+  bottom: 5%;
+  width: 1px;
+  background: var(--accent);
+  opacity: 0.5;
+  transform: translateX(-50%);
+}
+
+.usage-chart__marker {
+  z-index: 2;
+  width: 9px;
+  height: 9px;
+  background: var(--surface);
+  border: 2px solid var(--accent);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-control);
+  transform: translate(-50%, -50%);
+}
+
+.usage-chart__tooltip {
+  z-index: 3;
+  display: grid;
+  min-width: 156px;
+  gap: 6px;
+  padding: 9px 10px;
+  color: var(--toast-text);
+  white-space: nowrap;
+  background: var(--toast);
+  border-radius: var(--radius-surface);
+  box-shadow: var(--shadow-float);
+  transform: translate(-50%, calc(-100% - 10px));
+}
+
+.usage-chart__tooltip--start {
+  transform: translate(8px, calc(-100% - 10px));
+}
+
+.usage-chart__tooltip--end {
+  transform: translate(calc(-100% - 8px), calc(-100% - 10px));
+}
+
+.usage-chart__tooltip--below {
+  transform: translate(-50%, 10px);
+}
+
+.usage-chart__tooltip--start.usage-chart__tooltip--below {
+  transform: translate(8px, 10px);
+}
+
+.usage-chart__tooltip--end.usage-chart__tooltip--below {
+  transform: translate(calc(-100% - 8px), 10px);
+}
+
+.usage-chart__tooltip time {
+  color: color-mix(in srgb, var(--toast-text) 72%, transparent);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-chart__tooltip-value {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: var(--font-size-sm);
+}
+
+.usage-chart__tooltip-value strong {
+  font-size: var(--font-size-body-lg);
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-chart__live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .usage-chart__y-axis,
