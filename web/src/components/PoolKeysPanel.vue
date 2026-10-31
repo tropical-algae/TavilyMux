@@ -69,6 +69,7 @@ defineEmits<{
           <tr v-for="key in keys" :key="key.id">
             <td>
               <strong class="key-name">{{ key.name }}</strong>
+              <code class="key-id">{{ key.id }}</code>
             </td>
             <td>
               <code class="key-token" :title="key.masked_key">{{ key.masked_key }}</code>
@@ -90,7 +91,8 @@ defineEmits<{
                 <QuotaMeter
                   :label="t('pool.key.tokenQuota')"
                   :usage="key.usage"
-                  :limit="key.usage_limit"
+                  :limit="key.usage_limit ?? key.account_plan_limit"
+                  :unlimited="key.usage_limit === null"
                 />
                 <QuotaMeter
                   :label="t('pool.key.accountQuota')"

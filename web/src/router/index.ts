@@ -3,8 +3,14 @@ import { createRouter, createWebHistory } from "vue-router"
 import AppLayout from "../layouts/AppLayout.vue"
 import { useAuthStore } from "../stores/auth"
 
+const pageTop = { left: 0, top: 0 }
+
 const router = createRouter({
   history: createWebHistory(),
+  scrollBehavior(to, _from, savedPosition) {
+    if (to.name === "login") return pageTop
+    return savedPosition ?? pageTop
+  },
   routes: [
     { path: "/login", name: "login", component: () => import("../views/LoginView.vue") },
     {

@@ -8,6 +8,8 @@
     <link id="app-icon" rel="icon" type="image/svg+xml" href="/tavily-mux.svg" />
     <script>
       ;(() => {
+        if ("scrollRestoration" in history) history.scrollRestoration = "manual"
+
         let theme = null
         let locale = null
         try {

@@ -6,11 +6,15 @@ import { formatNumber } from "../utils/format"
 
 const { t } = useI18n()
 
-const props = defineProps<{
-  label: string
-  usage: number | null
-  limit: number | null
-}>()
+const props = withDefaults(
+  defineProps<{
+    label: string
+    usage: number | null
+    limit: number | null
+    unlimited?: boolean
+  }>(),
+  { unlimited: false },
+)
 
 const percentage = computed(() => {
   if (props.usage === null || props.limit === null || props.limit <= 0) return 0
@@ -19,9 +23,12 @@ const percentage = computed(() => {
 
 const valueLabel = computed(() => {
   if (props.usage === null && props.limit === null) return t("common.notSynced")
-  return `${formatNumber(props.usage)} / ${
-    props.limit === null ? t("common.unlimited") : formatNumber(props.limit)
-  }`
+  if (props.limit === null) {
+    const limit = props.unlimited ? t("common.unlimited") : formatNumber(null)
+    return `${formatNumber(props.usage)} / ${limit}`
+  }
+  const suffix = props.unlimited ? ` ${t("common.unlimitedSuffix")}` : ""
+  return `${formatNumber(props.usage)} / ${formatNumber(props.limit)}${suffix}`
 })
 
 const tone = computed(() => {

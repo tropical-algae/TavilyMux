@@ -352,13 +352,29 @@ try {
     "/login",
     false,
     async (page) => {
-      const state = await page.evaluate(() => ({
+      const initialState = await page.evaluate(() => ({
         focusedName: document.activeElement?.getAttribute("name"),
         scrollY: window.scrollY,
       }))
-      if (state.focusedName === "secret") throw new Error("Mobile login key was auto-focused")
-      if (state.scrollY !== 0)
-        throw new Error(`Mobile login started at scroll offset ${state.scrollY}`)
+      if (initialState.focusedName === "secret") {
+        throw new Error("Mobile login key was auto-focused")
+      }
+      if (initialState.scrollY !== 0) {
+        throw new Error(`Mobile login started at scroll offset ${initialState.scrollY}`)
+      }
+
+      const previousScrollY = await page.evaluate(() => {
+        window.scrollTo(0, document.documentElement.scrollHeight)
+        return window.scrollY
+      })
+      if (previousScrollY === 0) throw new Error("Mobile login page is not scrollable")
+
+      await page.reload({ waitUntil: "networkidle" })
+      await page.locator(".login-intro").waitFor()
+      const restoredScrollY = await page.evaluate(() => window.scrollY)
+      if (restoredScrollY !== 0) {
+        throw new Error(`Mobile login restored scroll offset ${restoredScrollY} after reload`)
+      }
     },
   )
   await capture(browser, "dashboard-desktop", { width: 1440, height: 1000 }, "/", true)
