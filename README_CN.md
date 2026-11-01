@@ -117,7 +117,7 @@ TavilyMux 按“环境变量 → `.env` → `config.yaml` → 应用默认值”
 | `HOST`                                  | `TAVILY_MUX_HOST`                               | `0.0.0.0`                               | 监听地址                                      |
 | `PORT`                                  | `TAVILY_MUX_PORT`                               | `8080`                                  | 监听端口                                      |
 | `DATA_DIR`                              | `TAVILY_MUX_DATA_DIR`                           | `./data`                                | 数据与自动生成主密钥的存储目录                |
-| `DATABASE_URL`                          | `TAVILY_MUX_DATABASE_URL`                       | 空，使用 `<DATA_DIR>/database.db`       | 数据库连接地址                                |
+| `DATABASE_URL`                          | `TAVILY_MUX_DATABASE_URL`                       | 空，使用 `<DATA_DIR>/database.db`       | SQLite、MySQL 或 PostgreSQL 连接地址           |
 | `WEB_ROOT`                              | `TAVILY_MUX_WEB_ROOT`                           | 空                                      | 已构建 Web 静态文件目录                       |
 | `AUTO_MIGRATE`                          | `TAVILY_MUX_AUTO_MIGRATE`                       | `true`                                  | 启动时自动执行数据库迁移                      |
 | `LOG_LEVEL`                             | `TAVILY_MUX_LOG_LEVEL`                          | `INFO`                                  | 日志级别                                      |
@@ -137,7 +137,20 @@ TavilyMux 按“环境变量 → `.env` → `config.yaml` → 应用默认值”
 | `ENDPOINTS`                             | `TAVILY_MUX_ENDPOINTS`                          | `{"DISABLED":[],"CUSTOM":[]}`        | 内置接口禁用列表与自定义接口注册              |
 | —                                       | `TAVILY_MUX_CONFIG_FILE`                        | `./config.yaml`                         | YAML 配置文件路径，仅通过环境变量设置         |
 
-`ENDPOINTS.CUSTOM` 每项只要求填写 `PATH`，`METHOD` 默认为 `POST`，也可设为 `GET`。自定义接口按无状态接口处理，暂不支持路径参数。注册表中的路径全局唯一，因此即使 Method 不同，同一路径也会冲突。简化结构见 [config.yaml.example](config.yaml.example)
+**接口配置说明**：
+
+服务默认代理 search, extract, crawl, map, research, feedback 接口，你也可以通过 `ENDPOINTS.CUSTOM` 配置额外的自定义接口。自定义接口按无状态接口处理，暂不支持路径参数。注册表中的路径全局唯一，因此即使 Method 不同，同一路径也会冲突。简化结构见 [config.yaml.example](config.yaml.example)
+
+**数据库配置说明**：
+
+`DATABASE_URL` 支持：
+- `sqlite:///...`
+- `mysql://用户:密码@主机:3306/数据库`
+- `postgresql://用户:密码@主机:5432/数据库`
+
+外部数据库需要预先创建，默认启用的 `AUTO_MIGRATE` 会在首次启动时自动建表并在以后升级表结构
+
+**管理密钥说明**：
 
 如果遗失管理密钥，可以生成新密钥并撤销已有登录会话：
 
@@ -157,7 +170,7 @@ docker compose run --rm app reset-admin-secret
 
 - [x] 支持除 Search 之外的 Tavily Extract、Crawl、Map 和 Research 接口
 - [ ] 支持多个 Uvicorn Worker 或多副本部署；当前路由状态、并发控制和 Key 冷却状态保存在单实例内存中
-- [ ] 支持 PostgreSQL 等外部持久化数据库
+- [x] 支持 PostgreSQL 等外部持久化数据库
 - [ ] ~~支持多管理员、角色权限和相互隔离的管理空间；当前服务使用单一管理密钥~~
 - [ ] 提供账号池、配置和加密数据的一体化备份与恢复工具
 - [ ] 提供 Prometheus 指标、OpenTelemetry Trace 和更完整的运行告警集成

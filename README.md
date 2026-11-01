@@ -117,7 +117,7 @@ The table lists application defaults. The official Docker image overrides `DATA_
 | `HOST`                                  | `TAVILY_MUX_HOST`                               | `0.0.0.0`                               | Listen address                                   |
 | `PORT`                                  | `TAVILY_MUX_PORT`                               | `8080`                                  | Listen port                                      |
 | `DATA_DIR`                              | `TAVILY_MUX_DATA_DIR`                           | `./data`                                | Storage directory for data and generated secrets |
-| `DATABASE_URL`                          | `TAVILY_MUX_DATABASE_URL`                       | Empty; uses `<DATA_DIR>/database.db`    | Database connection URL                          |
+| `DATABASE_URL`                          | `TAVILY_MUX_DATABASE_URL`                       | Empty; uses `<DATA_DIR>/database.db`    | SQLite, MySQL, or PostgreSQL connection URL       |
 | `WEB_ROOT`                              | `TAVILY_MUX_WEB_ROOT`                           | Empty                                   | Directory containing built Web assets            |
 | `AUTO_MIGRATE`                          | `TAVILY_MUX_AUTO_MIGRATE`                       | `true`                                  | Run database migrations on startup               |
 | `LOG_LEVEL`                             | `TAVILY_MUX_LOG_LEVEL`                          | `INFO`                                  | Logging level                                    |
@@ -137,7 +137,21 @@ The table lists application defaults. The official Docker image overrides `DATA_
 | `ENDPOINTS`                             | `TAVILY_MUX_ENDPOINTS`                          | `{"DISABLED":[],"CUSTOM":[]}`        | Built-in disable list and custom endpoint registry |
 | —                                       | `TAVILY_MUX_CONFIG_FILE`                        | `./config.yaml`                         | YAML configuration path; environment-only        |
 
-`ENDPOINTS.CUSTOM` entries require only a `PATH`; `METHOD` defaults to `POST` and may also be `GET`. Custom endpoints are stateless and cannot use path parameters. A path is unique across the registry, so the same path conflicts even when its HTTP method differs. See [config.yaml.example](config.yaml.example) for the compact structure.
+**Endpoint configuration:**
+
+TavilyMux relays the Search, Extract, Crawl, Map, Research, and Feedback endpoints by default. You can register additional custom endpoints through `ENDPOINTS.CUSTOM`. Custom endpoints are handled as stateless endpoints and do not support path parameters. Paths are globally unique in the registry, so the same path conflicts even when HTTP methods differ. See [config.yaml.example](config.yaml.example) for the compact structure.
+
+**Database configuration:**
+
+`DATABASE_URL` supports:
+
+- `sqlite:///...`
+- `mysql://user:password@host:3306/database`
+- `postgresql://user:password@host:5432/database`
+
+Create an external database before starting TavilyMux. With `AUTO_MIGRATE` enabled by default, the first startup creates the tables and later startups apply schema migrations.
+
+**Management key:**
 
 If the management key is lost, generate a new one and revoke all existing login sessions:
 
@@ -157,7 +171,7 @@ See the [local development guide](docs/en/development.md) for dependency install
 
 - [x] Support Tavily Extract, Crawl, Map, and Research endpoints in addition to Search.
 - [ ] Support multiple Uvicorn workers or replicas; routing state, concurrency control, and key cooldown state currently live in the memory of a single instance.
-- [ ] Support external persistent databases such as PostgreSQL.
+- [x] Support external persistent databases such as PostgreSQL.
 - [ ] ~~Support multiple administrators, role-based access control, and isolated management spaces; the service currently uses a single management key.~~
 - [ ] Provide integrated backup and restore tooling for account pools, configuration, and encrypted data.
 - [ ] Provide Prometheus metrics, OpenTelemetry traces, and more comprehensive runtime alert integrations.
