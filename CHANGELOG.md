@@ -2,6 +2,44 @@
 
 <!-- version list -->
 
+## v0.3.0 (2026-11-01)
+
+### Bug Fixes
+
+- **web**: Align quota labels and meters
+  ([`0c0a6c3`](https://github.com/tropical-algae/TavilyMux/commit/0c0a6c354e77e3b347941426b44b1c900e229034))
+
+- **web**: Refine mobile layout and key status display
+  ([`15ea3e8`](https://github.com/tropical-algae/TavilyMux/commit/15ea3e87f306bd064baffd0d48fcc1be67bc7d02))
+
+### Chores
+
+- **release**: Recognize maintenance patch releases
+  ([`0dbc892`](https://github.com/tropical-algae/TavilyMux/commit/0dbc892479d2a1ff7a2fe2f530c877e4f41556ee))
+
+### Documentation
+
+- **readme**: Update README
+  ([`3d47014`](https://github.com/tropical-algae/TavilyMux/commit/3d4701441e7cd4dcbcf3be1e5cf322e3dddd4c16))
+
+### Features
+
+- **database**: Support mysql and postgresql
+  ([`384ed1e`](https://github.com/tropical-algae/TavilyMux/commit/384ed1e7fe79981a36784013572c32cdc0b19731))
+
+- **quota**: Add automatic quota timeline snapshots
+  ([`7cc8c5c`](https://github.com/tropical-algae/TavilyMux/commit/7cc8c5c5d9457c24d2b4c3a6b3bf91009a9af4b9))
+
+- **web**: Add interactive quota timeline ranges
+  ([`74af628`](https://github.com/tropical-algae/TavilyMux/commit/74af62860edeb84220580daecc755d743b4b45f2))
+
+- **web**: Automate request log filtering
+  ([`ce3587b`](https://github.com/tropical-algae/TavilyMux/commit/ce3587bfd68bd3062c9045bf722dd41c5c29a2ce))
+
+- **web**: Refine responsive login experience
+  ([`8207adc`](https://github.com/tropical-algae/TavilyMux/commit/8207adc49a350fc2a3b4ad0395351c3cfb22cea1))
+
+
 ## v0.2.0 (2026-10-30)
 
 ### Documentation
