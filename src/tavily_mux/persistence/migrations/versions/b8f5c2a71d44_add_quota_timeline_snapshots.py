@@ -31,13 +31,15 @@ def upgrade() -> None:
         sa.Column("effective_remaining", sa.Integer(), nullable=True),
     )
     _backfill_effective_remaining()
-    op.drop_index("ix_usage_snapshots_key_time", table_name="usage_snapshots")
+    # MySQL uses this index to support the key_id foreign key. Install its
+    # replacement first so the foreign key remains indexed during the upgrade.
     op.create_index(
         "ix_usage_snapshots_key_source_time",
         "usage_snapshots",
         ["key_id", "source", "captured_at"],
         unique=False,
     )
+    op.drop_index("ix_usage_snapshots_key_time", table_name="usage_snapshots")
     op.execute(
         sa.text(
             "UPDATE system_settings SET monitor_interval_seconds = 900 "
@@ -53,15 +55,15 @@ def downgrade() -> None:
             "WHERE monitor_interval_seconds = 900"
         )
     )
-    op.drop_index(
-        "ix_usage_snapshots_key_source_time",
-        table_name="usage_snapshots",
-    )
     op.create_index(
         "ix_usage_snapshots_key_time",
         "usage_snapshots",
         ["key_id", "captured_at"],
         unique=False,
+    )
+    op.drop_index(
+        "ix_usage_snapshots_key_source_time",
+        table_name="usage_snapshots",
     )
     op.drop_column("usage_snapshots", "effective_remaining")
     op.drop_column("usage_snapshots", "source")
