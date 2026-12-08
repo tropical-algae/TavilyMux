@@ -4,6 +4,7 @@ from typing import Any
 from sqlalchemy import (
     JSON,
     Boolean,
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
@@ -34,6 +35,42 @@ class AdminCredential(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
     secret_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     session_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+
+
+class Group(TimestampMixin, Base):
+    __tablename__ = "groups"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+
+
+class User(TimestampMixin, Base):
+    __tablename__ = "users"
+    __table_args__ = (CheckConstraint("scope IN ('USER', 'GUEST')", name="ck_users_scope"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    secret_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    secret_fingerprint: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    group_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("groups.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    scope: Mapped[str] = mapped_column(String(16), nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    session_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+
+
+class PoolGroup(Base):
+    __tablename__ = "pool_groups"
+    __table_args__ = (Index("ix_pool_groups_group", "group_id", "pool_id"),)
+
+    pool_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("pools.id", ondelete="CASCADE"), primary_key=True
+    )
+    group_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("groups.id", ondelete="RESTRICT"), primary_key=True
+    )
 
 
 class SystemSettings(TimestampMixin, Base):

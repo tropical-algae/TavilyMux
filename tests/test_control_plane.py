@@ -44,7 +44,9 @@ async def test_authentication_csrf_and_logout(client: httpx2.AsyncClient) -> Non
     assert invalid.status_code == 401
 
     csrf = await login(client)
-    assert (await client.get("/api/v1/auth/me")).json() == {"authenticated": True}
+    identity = (await client.get("/api/v1/auth/me")).json()
+    assert identity["authenticated"] is True
+    assert identity["actor"]["scope"] == "ADMIN"
 
     missing_csrf = await client.patch(
         "/api/v1/settings",

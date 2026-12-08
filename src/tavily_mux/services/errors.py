@@ -6,6 +6,10 @@ class AuthenticationError(ServiceError):
     pass
 
 
+class AuthorizationError(ServiceError):
+    pass
+
+
 class ConflictError(ServiceError):
     pass
 

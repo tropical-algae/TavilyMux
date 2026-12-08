@@ -4,11 +4,13 @@ from tavily_mux.api.routers import (
     auth,
     dashboard,
     data_plane,
+    groups,
     keys,
     logs,
     pools,
     relay_keys,
     system,
+    users,
     web,
 )
 from tavily_mux.api.routers import settings as settings_router
@@ -52,6 +54,10 @@ def create_router(settings: Settings) -> APIRouter:
 
     router = APIRouter()
     router.include_router(system.router, tags=["system status"])
+    router.include_router(users.router, prefix=f"{CONTROL_PLANE_PREFIX}/users", tags=["users"])
+    router.include_router(
+        groups.router, prefix=f"{CONTROL_PLANE_PREFIX}/groups", tags=["groups"]
+    )
     router.include_router(
         auth.router,
         prefix=f"{CONTROL_PLANE_PREFIX}/auth",

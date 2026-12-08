@@ -5,6 +5,7 @@ import uvicorn
 
 from tavily_mux.common.config import get_settings
 from tavily_mux.services.admin_service import reset_admin_secret
+from tavily_mux.services.errors import ConflictError
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -30,7 +31,7 @@ def run() -> None:
     if args.command == "reset-admin-secret":
         try:
             secret = reset_admin_secret(settings, args.secret)
-        except ValueError as error:
+        except (ValueError, ConflictError) as error:
             raise SystemExit(str(error)) from error
         sys.stdout.write(f"New management key (shown once): {secret}\n")
         return

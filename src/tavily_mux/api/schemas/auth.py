@@ -1,5 +1,7 @@
 from pydantic import BaseModel, Field
 
+from tavily_mux.domain.access import AccessContext
+
 
 class LoginRequest(BaseModel):
     secret: str = Field(min_length=1, max_length=500)
@@ -11,10 +13,11 @@ class LoginResponse(BaseModel):
     csrf_token: str
 
 
-class ChangeAdminSecretRequest(BaseModel):
+class ChangeSecretRequest(BaseModel):
     current_secret: str = Field(min_length=1, max_length=500)
     new_secret: str = Field(min_length=12, max_length=500)
 
 
 class AuthStatus(BaseModel):
     authenticated: bool = True
+    actor: AccessContext

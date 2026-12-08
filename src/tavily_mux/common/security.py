@@ -118,11 +118,20 @@ class SecretManager:
             hashlib.sha256,
         ).hexdigest()
 
-    def create_session(self, session_version: int, max_age_seconds: int) -> str:
+    def create_session(
+        self,
+        session_version: int,
+        max_age_seconds: int,
+        *,
+        subject: str = "1",
+        kind: str = "admin",
+    ) -> str:
         payload = {
             "exp": int((utc_now() + timedelta(seconds=max_age_seconds)).timestamp()),
             "nonce": secrets.token_urlsafe(12),
             "version": session_version,
+            "sub": subject,
+            "kind": kind,
         }
         encoded = _b64encode(
             json.dumps(payload, separators=(",", ":"), sort_keys=True).encode()

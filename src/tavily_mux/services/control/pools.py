@@ -6,15 +6,18 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from tavily_mux.common.security import SecretManager, generate_relay_key
+from tavily_mux.domain.access import AccessContext
 from tavily_mux.domain.enums import RoutingStrategy
 from tavily_mux.persistence.models import (
     Pool,
+    PoolGroup,
     ProxyRequest,
     RelayKey,
     SystemSettings,
     TavilyKey,
 )
 from tavily_mux.runtime.registry import ROUTABLE_STATUSES, RuntimeRegistry
+from tavily_mux.services.access import pool_visibility, require_pool_access, set_pool_groups
 from tavily_mux.services.control.models import (
     PoolCreate,
     PoolCreated,
@@ -28,21 +31,33 @@ from tavily_mux.services.control.shared import (
     mask_proxy,
     pool_status,
 )
-from tavily_mux.services.errors import ConflictError, NotFoundError, NotInitializedError
+from tavily_mux.services.errors import ConflictError, NotInitializedError
 
 
 def list_pools(
     session: Session,
     secrets_manager: SecretManager,
     runtime: RuntimeRegistry | None = None,
+    *,
+    actor: AccessContext,
 ) -> list[PoolResponse]:
     global_settings = _global_settings(session)
-    pool_rows = session.scalars(select(Pool).order_by(Pool.created_at.desc())).all()
-    key_rows = session.scalars(select(TavilyKey)).all()
+    pool_rows = session.scalars(
+        select(Pool).where(pool_visibility(actor, Pool.id)).order_by(Pool.created_at.desc())
+    ).all()
+    pool_ids = [pool.id for pool in pool_rows]
+    key_rows = session.scalars(select(TavilyKey).where(TavilyKey.pool_id.in_(pool_ids))).all()
+    memberships = session.execute(
+        select(PoolGroup.pool_id, PoolGroup.group_id).where(PoolGroup.pool_id.in_(pool_ids))
+    ).all()
+    groups_by_pool: dict[str, list[str]] = {}
+    for pool_id, group_id in memberships:
+        if actor.is_admin or group_id == actor.group_id:
+            groups_by_pool.setdefault(pool_id, []).append(group_id)
     keys_by_pool: dict[str, list[TavilyKey]] = {}
     for key in key_rows:
         keys_by_pool.setdefault(key.pool_id, []).append(key)
-    request_metrics = _pool_request_metrics(session)
+    request_metrics = _pool_request_metrics(session, pool_ids=pool_ids)
     return [
         _pool_response(
             pool,
@@ -51,6 +66,7 @@ def list_pools(
             global_settings,
             request_metrics.get(pool.id, (0, 0, None)),
             runtime,
+            group_ids=groups_by_pool.get(pool.id, []),
         )
         for pool in pool_rows
     ]
@@ -61,10 +77,10 @@ def get_pool(
     secrets_manager: SecretManager,
     pool_id: str,
     runtime: RuntimeRegistry | None = None,
+    *,
+    actor: AccessContext,
 ) -> PoolResponse:
-    pool = session.get(Pool, pool_id)
-    if pool is None:
-        raise NotFoundError("Pool not found")
+    pool = require_pool_access(session, actor, pool_id)
     global_settings = _global_settings(session)
     key_rows = list(
         session.scalars(select(TavilyKey).where(TavilyKey.pool_id == pool_id)).all()
@@ -76,6 +92,14 @@ def get_pool(
         global_settings,
         _pool_request_metrics(session, pool_id=pool_id).get(pool_id, (0, 0, None)),
         runtime,
+        group_ids=list(
+            session.scalars(
+                select(PoolGroup.group_id).where(
+                    PoolGroup.pool_id == pool_id,
+                    *([] if actor.is_admin else [PoolGroup.group_id == actor.group_id]),
+                )
+            )
+        ),
     )
 
 
@@ -84,6 +108,8 @@ def create_pool(
     secrets_manager: SecretManager,
     runtime: RuntimeRegistry,
     payload: PoolCreate,
+    *,
+    actor: AccessContext,
 ) -> PoolCreated:
     pool_id = secrets.token_hex(12)
     pool = Pool(
@@ -113,13 +139,20 @@ def create_pool(
     )
     session.add_all([pool, relay])
     try:
+        session.flush()
+        selected_groups = (
+            payload.group_ids
+            if "group_ids" in payload.model_fields_set or actor.is_admin
+            else [str(actor.group_id)]
+        )
+        set_pool_groups(session, actor, pool_id, selected_groups)
         session.commit()
     except IntegrityError as error:
         session.rollback()
         raise ConflictError("Pool name already exists") from error
     session.refresh(pool)
     runtime.load()
-    response = get_pool(session, secrets_manager, pool_id)
+    response = get_pool(session, secrets_manager, pool_id, actor=actor)
     return PoolCreated(**response.model_dump(), relay_key=token)
 
 
@@ -129,11 +162,15 @@ def update_pool(
     runtime: RuntimeRegistry,
     pool_id: str,
     payload: PoolUpdate,
+    *,
+    actor: AccessContext,
 ) -> PoolResponse:
-    pool = session.get(Pool, pool_id)
-    if pool is None:
-        raise NotFoundError("Pool not found")
+    pool = require_pool_access(session, actor, pool_id)
+    if "group_ids" in payload.model_fields_set:
+        set_pool_groups(session, actor, pool_id, payload.group_ids or [])
     for field in payload.model_fields_set:
+        if field == "group_ids":
+            continue
         value = getattr(payload, field)
         if field == "strategy" and value is not None:
             pool.strategy = value.value
@@ -149,13 +186,13 @@ def update_pool(
         session.rollback()
         raise ConflictError("Pool name already exists") from error
     runtime.load()
-    return get_pool(session, secrets_manager, pool_id)
+    return get_pool(session, secrets_manager, pool_id, actor=actor)
 
 
-def delete_pool(session: Session, runtime: RuntimeRegistry, pool_id: str) -> None:
-    pool = session.get(Pool, pool_id)
-    if pool is None:
-        raise NotFoundError("Pool not found")
+def delete_pool(
+    session: Session, runtime: RuntimeRegistry, pool_id: str, *, actor: AccessContext
+) -> None:
+    pool = require_pool_access(session, actor, pool_id)
     session.delete(pool)
     session.commit()
     runtime.load()
@@ -168,6 +205,8 @@ def _pool_response(
     global_settings: SystemSettings,
     request_metrics: tuple[int, int, datetime | None] = (0, 0, None),
     runtime: RuntimeRegistry | None = None,
+    *,
+    group_ids: list[str],
 ) -> PoolResponse:
     runtime_pool = runtime.snapshot.pools.get(pool.id) if runtime is not None else None
     if runtime_pool is None:
@@ -190,6 +229,7 @@ def _pool_response(
         ]
     requests_today, successes_today, last_used_at = request_metrics
     return PoolResponse(
+        group_ids=group_ids,
         id=pool.id,
         name=pool.name,
         description=pool.description,
@@ -221,6 +261,7 @@ def _pool_request_metrics(
     session: Session,
     *,
     pool_id: str | None = None,
+    pool_ids: list[str] | None = None,
 ) -> dict[str, tuple[int, int, datetime | None]]:
     today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
     query = select(
@@ -242,6 +283,8 @@ def _pool_request_metrics(
     ).where(ProxyRequest.pool_id.is_not(None))
     if pool_id is not None:
         query = query.where(ProxyRequest.pool_id == pool_id)
+    if pool_ids is not None:
+        query = query.where(ProxyRequest.pool_id.in_(pool_ids))
     rows = session.execute(query.group_by(ProxyRequest.pool_id)).all()
     return {
         current_pool_id: (

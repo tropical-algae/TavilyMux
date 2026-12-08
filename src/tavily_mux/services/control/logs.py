@@ -3,7 +3,9 @@ from datetime import datetime
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from tavily_mux.domain.access import AccessContext
 from tavily_mux.persistence.models import ProxyAttempt, ProxyRequest
+from tavily_mux.services.access import pool_visibility
 from tavily_mux.services.control.models import (
     PaginatedLogs,
     ProxyAttemptResponse,
@@ -14,6 +16,7 @@ from tavily_mux.services.control.models import (
 def list_proxy_logs(
     session: Session,
     *,
+    actor: AccessContext,
     page: int,
     page_size: int,
     pool_id: str | None,
@@ -25,7 +28,7 @@ def list_proxy_logs(
     time_from: datetime | None = None,
     time_to: datetime | None = None,
 ) -> PaginatedLogs:
-    filters = []
+    filters = [pool_visibility(actor, ProxyRequest.pool_id)]
     if pool_id is not None:
         filters.append(ProxyRequest.pool_id == pool_id)
     if status_code is not None:

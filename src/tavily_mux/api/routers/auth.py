@@ -3,18 +3,18 @@ from fastapi import APIRouter, Request, Response, status
 from tavily_mux.api.dependencies import (
     CSRF_COOKIE,
     SESSION_COOKIE,
-    AdminDep,
     CsrfDep,
     SessionDep,
+    ViewerDep,
     get_context,
 )
 from tavily_mux.api.schemas.auth import (
     AuthStatus,
-    ChangeAdminSecretRequest,
+    ChangeSecretRequest,
     LoginRequest,
     LoginResponse,
 )
-from tavily_mux.services import admin_service
+from tavily_mux.services import authentication
 from tavily_mux.services.bootstrap import ApplicationContext
 
 router = APIRouter()
@@ -58,11 +58,13 @@ async def login(
     session: SessionDep,
 ) -> LoginResponse:
     context = get_context(request)
-    admin = admin_service.authenticate_admin(session, payload.secret)
-    csrf_token = admin_service.generate_csrf_token()
+    actor = authentication.authenticate(session, context.secrets, payload.secret)
+    csrf_token = authentication.generate_csrf_token()
     session_token = context.secrets.create_session(
-        admin.session_version,
+        actor.session_version,
         context.settings.SESSION_MAX_AGE_SECONDS,
+        subject=actor.id,
+        kind="admin" if actor.is_admin else "user",
     )
     _set_auth_cookies(
         response,
@@ -75,12 +77,12 @@ async def login(
 
 
 @router.get("/me", response_model=AuthStatus)
-async def auth_status(_: AdminDep) -> AuthStatus:
-    return AuthStatus()
+async def auth_status(actor: ViewerDep) -> AuthStatus:
+    return AuthStatus(actor=actor)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-async def logout(response: Response, _: AdminDep, __: CsrfDep) -> Response:
+async def logout(response: Response, _: ViewerDep, __: CsrfDep) -> Response:
     response.delete_cookie(SESSION_COOKIE, path="/")
     response.delete_cookie(CSRF_COOKIE, path="/")
     response.status_code = status.HTTP_204_NO_CONTENT
@@ -89,14 +91,17 @@ async def logout(response: Response, _: AdminDep, __: CsrfDep) -> Response:
 
 @router.put("/secret", status_code=status.HTTP_204_NO_CONTENT)
 async def change_admin_secret(
-    payload: ChangeAdminSecretRequest,
+    payload: ChangeSecretRequest,
+    request: Request,
     response: Response,
     session: SessionDep,
-    _: AdminDep,
+    actor: ViewerDep,
     __: CsrfDep,
 ) -> Response:
-    admin_service.change_admin_secret(
+    authentication.change_secret(
         session,
+        get_context(request).secrets,
+        actor,
         current_secret=payload.current_secret,
         new_secret=payload.new_secret,
     )

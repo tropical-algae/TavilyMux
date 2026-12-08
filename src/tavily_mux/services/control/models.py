@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from tavily_mux.domain.access import DEFAULT_GROUP_ID
 from tavily_mux.domain.enums import KeyStatus, QuotaBottleneck, RoutingStrategy
 
 
@@ -48,6 +49,9 @@ class SettingsUpdate(BaseModel):
 
 
 class PoolCreate(BaseModel):
+    group_ids: list[str] = Field(
+        default_factory=lambda: [DEFAULT_GROUP_ID], min_length=1, max_length=100
+    )
     name: str = Field(min_length=1, max_length=100)
     description: str | None = Field(default=None, max_length=2000)
     strategy: RoutingStrategy = RoutingStrategy.MAX_REMAINING
@@ -80,6 +84,7 @@ class PoolCreate(BaseModel):
 
 
 class PoolUpdate(BaseModel):
+    group_ids: list[str] | None = Field(default=None, min_length=1, max_length=100)
     name: str | None = Field(default=None, min_length=1, max_length=100)
     description: str | None = Field(default=None, max_length=2000)
     enabled: bool | None = None
@@ -118,6 +123,7 @@ PoolStatus = Literal["normal", "degraded", "unavailable", "disabled"]
 
 
 class PoolResponse(BaseModel):
+    group_ids: list[str]
     id: str
     name: str
     description: str | None

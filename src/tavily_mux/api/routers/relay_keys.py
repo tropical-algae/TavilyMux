@@ -1,6 +1,13 @@
-from fastapi import APIRouter, Request, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 
-from tavily_mux.api.dependencies import AdminDep, CsrfDep, SessionDep, get_context
+from tavily_mux.api.dependencies import (
+    CsrfDep,
+    EditorDep,
+    SessionDep,
+    ViewerDep,
+    accessible_pool,
+    get_context,
+)
 from tavily_mux.services.control import relay_keys as relay_key_service
 from tavily_mux.services.control.models import (
     RelayKeyCreate,
@@ -9,14 +16,14 @@ from tavily_mux.services.control.models import (
     RelayKeyUpdate,
 )
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(accessible_pool)])
 
 
 @router.get("", response_model=list[RelayKeyResponse])
 async def list_relay_keys(
     pool_id: str,
     session: SessionDep,
-    _: AdminDep,
+    _: ViewerDep,
 ) -> list[RelayKeyResponse]:
     return relay_key_service.list_relay_keys(session, pool_id)
 
@@ -27,7 +34,7 @@ async def create_relay_key(
     payload: RelayKeyCreate,
     request: Request,
     session: SessionDep,
-    _: AdminDep,
+    _: EditorDep,
     __: CsrfDep,
 ) -> RelayKeyCreated:
     context = get_context(request)
@@ -47,7 +54,7 @@ async def update_relay_key(
     payload: RelayKeyUpdate,
     request: Request,
     session: SessionDep,
-    _: AdminDep,
+    _: EditorDep,
     __: CsrfDep,
 ) -> RelayKeyResponse:
     return relay_key_service.update_relay_key(
@@ -65,7 +72,7 @@ async def delete_relay_key(
     relay_id: str,
     request: Request,
     session: SessionDep,
-    _: AdminDep,
+    _: EditorDep,
     __: CsrfDep,
 ) -> Response:
     relay_key_service.delete_relay_key(

@@ -5,10 +5,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from tavily_mux.common.security import SecretManager
+from tavily_mux.domain.access import AccessContext
 from tavily_mux.domain.enums import KeyStatus
 from tavily_mux.persistence.models import Pool, TavilyKey
 from tavily_mux.runtime.models import KeyRuntime
 from tavily_mux.runtime.registry import RuntimeRegistry
+from tavily_mux.services.access import pool_visibility
 from tavily_mux.services.control.models import (
     TavilyKeyCreate,
     TavilyKeyResponse,
@@ -69,11 +71,13 @@ def create_tavily_key(
     runtime: RuntimeRegistry,
     pool_id: str,
     payload: TavilyKeyCreate,
+    *,
+    actor: AccessContext,
 ) -> TavilyKeyResponse:
     require_pool(session, pool_id)
     key_value = payload.api_key.strip()
     fingerprint = secrets_manager.digest(key_value, purpose="tavily-key")
-    _raise_for_existing_key(session, fingerprint)
+    _raise_for_existing_key(session, fingerprint, actor)
     row = TavilyKey(
         id=secrets.token_hex(12),
         pool_id=pool_id,
@@ -99,6 +103,8 @@ def create_tavily_keys(
     runtime: RuntimeRegistry,
     pool_id: str,
     payloads: list[TavilyKeyCreate],
+    *,
+    actor: AccessContext,
 ) -> list[TavilyKeyResponse]:
     require_pool(session, pool_id)
     rows: list[TavilyKey] = []
@@ -109,7 +115,7 @@ def create_tavily_keys(
         if fingerprint in seen:
             raise ConflictError("Duplicate Tavily key in request")
         seen.add(fingerprint)
-        _raise_for_existing_key(session, fingerprint)
+        _raise_for_existing_key(session, fingerprint, actor)
         rows.append(
             TavilyKey(
                 id=secrets.token_hex(12),
@@ -219,10 +225,14 @@ def _key_response(
     )
 
 
-def _raise_for_existing_key(session: Session, fingerprint: str) -> None:
+def _raise_for_existing_key(session: Session, fingerprint: str, actor: AccessContext) -> None:
     existing = session.scalar(select(TavilyKey).where(TavilyKey.fingerprint == fingerprint))
     if existing is None:
         return
-    pool = session.get(Pool, existing.pool_id)
+    pool = session.scalar(
+        select(Pool).where(Pool.id == existing.pool_id, pool_visibility(actor, Pool.id))
+    )
+    if pool is None:
+        raise ConflictError("Tavily key already exists")
     pool_name = pool.name if pool is not None else existing.pool_id
     raise ConflictError(f'Tavily key already exists in pool "{pool_name}"')

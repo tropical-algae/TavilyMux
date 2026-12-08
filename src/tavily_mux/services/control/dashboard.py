@@ -3,9 +3,11 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from tavily_mux.domain.access import AccessContext
 from tavily_mux.domain.enums import KeyStatus
 from tavily_mux.persistence.models import Pool, ProxyRequest, TavilyKey
 from tavily_mux.runtime.registry import ROUTABLE_STATUSES, RuntimeRegistry
+from tavily_mux.services.access import pool_visibility
 from tavily_mux.services.control.models import DashboardAlert, DashboardResponse
 from tavily_mux.services.control.shared import key_is_routable, key_quota, pool_status
 
@@ -13,17 +15,20 @@ from tavily_mux.services.control.shared import key_is_routable, key_quota, pool_
 def dashboard(
     session: Session,
     *,
+    actor: AccessContext,
     dropped_log_events: int = 0,
     runtime: RuntimeRegistry | None = None,
 ) -> DashboardResponse:
-    pools = session.scalars(select(Pool)).all()
-    keys = session.scalars(select(TavilyKey)).all()
+    pools = session.scalars(select(Pool).where(pool_visibility(actor, Pool.id))).all()
+    pool_ids = {pool.id for pool in pools}
+    keys = session.scalars(select(TavilyKey).where(TavilyKey.pool_id.in_(pool_ids))).all()
+    visibility = pool_visibility(actor, ProxyRequest.pool_id)
     today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
     requests_today = (
         session.scalar(
             select(func.count())
             .select_from(ProxyRequest)
-            .where(ProxyRequest.created_at >= today)
+            .where(ProxyRequest.created_at >= today, visibility)
         )
         or 0
     )
@@ -31,15 +36,23 @@ def dashboard(
         session.scalar(
             select(func.count())
             .select_from(ProxyRequest)
-            .where(ProxyRequest.created_at >= today, ProxyRequest.status_code.between(200, 299))
+            .where(
+                ProxyRequest.created_at >= today,
+                ProxyRequest.status_code.between(200, 299),
+                visibility,
+            )
         )
         or 0
     )
     average_latency = session.scalar(
-        select(func.avg(ProxyRequest.latency_ms)).where(ProxyRequest.created_at >= today)
+        select(func.avg(ProxyRequest.latency_ms)).where(
+            ProxyRequest.created_at >= today, visibility
+        )
     )
     credits_today = session.scalar(
-        select(func.sum(ProxyRequest.credits)).where(ProxyRequest.created_at >= today)
+        select(func.sum(ProxyRequest.credits)).where(
+            ProxyRequest.created_at >= today, visibility
+        )
     )
     keys_by_pool: dict[str, list[TavilyKey]] = {}
     for key in keys:
@@ -60,7 +73,10 @@ def dashboard(
         ]
     else:
         runtime_keys = [
-            key for pool in runtime.snapshot.pools.values() for key in pool.keys.values()
+            key
+            for pool in runtime.snapshot.pools.values()
+            if pool.id in pool_ids
+            for key in pool.keys.values()
         ]
         available_runtime = [
             key

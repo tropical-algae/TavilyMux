@@ -1,6 +1,12 @@
 from enum import StrEnum
 
 
+class ScopeType(StrEnum):
+    ADMIN = "ADMIN"
+    USER = "USER"
+    GUEST = "GUEST"
+
+
 class KeyStatus(StrEnum):
     UNKNOWN = "unknown"
     AVAILABLE = "available"

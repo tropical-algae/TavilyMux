@@ -1,8 +1,15 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Request, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 
-from tavily_mux.api.dependencies import AdminDep, CsrfDep, SessionDep, get_context
+from tavily_mux.api.dependencies import (
+    CsrfDep,
+    EditorDep,
+    SessionDep,
+    ViewerDep,
+    accessible_pool,
+    get_context,
+)
 from tavily_mux.domain.enums import UsageSnapshotSource
 from tavily_mux.services.control import keys as key_service
 from tavily_mux.services.control import usage as usage_service
@@ -14,7 +21,7 @@ from tavily_mux.services.control.models import (
     UsageTimelineResponse,
 )
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(accessible_pool)])
 
 
 @router.get("", response_model=list[TavilyKeyResponse])
@@ -22,7 +29,7 @@ async def list_tavily_keys(
     pool_id: str,
     request: Request,
     session: SessionDep,
-    _: AdminDep,
+    _: ViewerDep,
 ) -> list[TavilyKeyResponse]:
     context = get_context(request)
     return key_service.list_tavily_keys(
@@ -39,7 +46,7 @@ async def create_tavily_key(
     payload: TavilyKeyCreate,
     request: Request,
     session: SessionDep,
-    _: AdminDep,
+    actor: EditorDep,
     __: CsrfDep,
 ) -> TavilyKeyResponse:
     context = get_context(request)
@@ -49,6 +56,7 @@ async def create_tavily_key(
         context.runtime,
         pool_id,
         payload,
+        actor=actor,
     )
 
 
@@ -62,7 +70,7 @@ async def create_tavily_keys(
     payload: TavilyKeyBulkCreate,
     request: Request,
     session: SessionDep,
-    _: AdminDep,
+    actor: EditorDep,
     __: CsrfDep,
 ) -> list[TavilyKeyResponse]:
     context = get_context(request)
@@ -72,6 +80,7 @@ async def create_tavily_keys(
         context.runtime,
         pool_id,
         payload.keys,
+        actor=actor,
     )
 
 
@@ -82,7 +91,7 @@ async def update_tavily_key(
     payload: TavilyKeyUpdate,
     request: Request,
     session: SessionDep,
-    _: AdminDep,
+    _: EditorDep,
     __: CsrfDep,
 ) -> TavilyKeyResponse:
     context = get_context(request)
@@ -102,7 +111,7 @@ async def check_tavily_key(
     key_id: str,
     request: Request,
     session: SessionDep,
-    _: AdminDep,
+    _: EditorDep,
     __: CsrfDep,
 ) -> TavilyKeyResponse:
     context = get_context(request)
@@ -134,7 +143,7 @@ async def delete_tavily_key(
     key_id: str,
     request: Request,
     session: SessionDep,
-    _: AdminDep,
+    _: EditorDep,
     __: CsrfDep,
 ) -> Response:
     key_service.delete_tavily_key(
@@ -151,7 +160,7 @@ async def get_key_usage(
     pool_id: str,
     key_id: str,
     session: SessionDep,
-    _: AdminDep,
+    _: ViewerDep,
     range_minutes: Annotated[int, Query(ge=1, le=10_080)] = 1_440,
 ) -> UsageTimelineResponse:
     return usage_service.get_usage_timeline(

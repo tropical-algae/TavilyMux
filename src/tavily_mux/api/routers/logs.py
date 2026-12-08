@@ -3,7 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from tavily_mux.api.dependencies import AdminDep, SessionDep
+from tavily_mux.api.dependencies import SessionDep, ViewerDep
 from tavily_mux.services.control import logs as log_service
 from tavily_mux.services.control.models import PaginatedLogs
 
@@ -13,7 +13,7 @@ router = APIRouter()
 @router.get("", response_model=PaginatedLogs)
 async def list_logs(
     session: SessionDep,
-    _: AdminDep,
+    actor: ViewerDep,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=200)] = 50,
     pool_id: str | None = None,
@@ -27,6 +27,7 @@ async def list_logs(
 ) -> PaginatedLogs:
     return log_service.list_proxy_logs(
         session,
+        actor=actor,
         page=page,
         page_size=page_size,
         pool_id=pool_id,

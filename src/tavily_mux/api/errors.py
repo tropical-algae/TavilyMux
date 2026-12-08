@@ -3,6 +3,7 @@ from fastapi.responses import JSONResponse
 
 from tavily_mux.services.errors import (
     AuthenticationError,
+    AuthorizationError,
     ConflictError,
     NotFoundError,
     NotInitializedError,
@@ -11,6 +12,7 @@ from tavily_mux.services.errors import (
 
 _STATUS_CODES: dict[type[ServiceError], int] = {
     AuthenticationError: status.HTTP_401_UNAUTHORIZED,
+    AuthorizationError: status.HTTP_403_FORBIDDEN,
     ConflictError: status.HTTP_409_CONFLICT,
     NotFoundError: status.HTTP_404_NOT_FOUND,
     NotInitializedError: status.HTTP_500_INTERNAL_SERVER_ERROR,
