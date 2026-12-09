@@ -38,6 +38,7 @@ const auth = useAuthStore()
 
 async function load(): Promise<void> {
   await runLoad(async () => {
+    if (!auth.isAdmin) return
     try {
       settings.value = (await api.get<SystemSettings>("/settings")).data
       Object.assign(form, {
@@ -128,7 +129,9 @@ onMounted(load)
   <div class="view-stack">
     <PageHeader
       :title="t('settings.title')"
-      :description="t('settings.connectionDescription')"
+      :description="
+        auth.isAdmin ? t('settings.connectionDescription') : t('identity.personalSettings')
+      "
     />
     <LoadingSkeleton v-if="showSkeleton" :rows="7" />
     <div v-else-if="error && !settings" class="inline-error">
@@ -136,7 +139,7 @@ onMounted(load)
       <UiButton @click="load">{{ t("common.retry") }}</UiButton>
     </div>
     <template v-else-if="initialized">
-      <form class="panel settings-form" @submit.prevent="save">
+      <form v-if="auth.isAdmin" class="panel settings-form" @submit.prevent="save">
         <div class="section-heading section-heading--stack-mobile">
           <div>
             <h2>{{ t("settings.upstreamTitle") }}</h2>
@@ -302,13 +305,14 @@ onMounted(load)
               autocomplete="new-password"
           /></label>
         </div>
-        <label class="check-field"
-          ><input v-model="secretVisible" type="checkbox" /><component
-            :is="secretVisible ? EyeOff : Eye"
-            :size="15"
-          /><span>{{
+        <UiButton
+          variant="ghost"
+          size="small"
+          :aria-pressed="secretVisible"
+          @click="secretVisible = !secretVisible"
+          ><component :is="secretVisible ? EyeOff : Eye" :size="15" /><span>{{
             secretVisible ? t("settings.hideKey") : t("settings.showKey")
-          }}</span></label
+          }}</span></UiButton
         >
         <div class="form-actions">
           <UiButton type="submit">{{ t("settings.adminKeyChanged") }}</UiButton>

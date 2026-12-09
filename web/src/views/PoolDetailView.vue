@@ -27,6 +27,8 @@ import { useLoadingBoundary } from "../composables/useLoadingBoundary"
 import { useQuotaTimeline } from "../composables/useQuotaTimeline"
 import { useI18n } from "../i18n"
 import { useToastStore } from "../stores/toasts"
+import { useAuthStore } from "../stores/auth"
+import type { Group } from "../types/identity"
 import type { CreatedRelayKey, PaginatedLogs, Pool, RelayKey, TavilyKey } from "../types/api"
 
 type Tab = "overview" | "keys" | "logs" | "access" | "settings"
@@ -36,6 +38,8 @@ const { t } = useI18n()
 const router = useRouter()
 const poolId = computed(() => String(route.params.id))
 const pool = ref<Pool | null>(null)
+const auth = useAuthStore()
+const groups = ref<Group[]>([])
 const keys = ref<TavilyKey[]>([])
 const relayKeys = ref<RelayKey[]>([])
 const logs = ref<PaginatedLogs | null>(null)
@@ -103,24 +107,29 @@ const tabs = computed<{ id: Tab; label: string; icon: typeof Activity }[]>(() =>
   { id: "keys", label: t("pool.detail.tabKeys"), icon: KeyRound },
   { id: "logs", label: t("pool.detail.tabLogs"), icon: BookOpenText },
   { id: "access", label: t("pool.detail.tabAccess"), icon: ShieldCheck },
-  { id: "settings", label: t("pool.detail.tabSettings"), icon: Settings },
+  ...(auth.canEdit
+    ? [{ id: "settings" as Tab, label: t("pool.detail.tabSettings"), icon: Settings }]
+    : []),
 ])
 
 async function load(): Promise<void> {
   await runLoad(async () => {
     try {
-      const [poolResponse, keyResponse, relayResponse, logResponse] = await Promise.all([
-        api.get<Pool>(`/pools/${poolId.value}`),
-        api.get<TavilyKey[]>(`/pools/${poolId.value}/keys`),
-        api.get<RelayKey[]>(`/pools/${poolId.value}/relay-keys`),
-        api.get<PaginatedLogs>("/logs", {
-          params: { pool_id: poolId.value, page_size: 8 },
-        }),
-      ])
+      const [poolResponse, keyResponse, relayResponse, logResponse, groupResponse] =
+        await Promise.all([
+          api.get<Pool>(`/pools/${poolId.value}`),
+          api.get<TavilyKey[]>(`/pools/${poolId.value}/keys`),
+          api.get<RelayKey[]>(`/pools/${poolId.value}/relay-keys`),
+          api.get<PaginatedLogs>("/logs", {
+            params: { pool_id: poolId.value, page_size: 8 },
+          }),
+          api.get<Group[]>("/groups"),
+        ])
       const selectedKey =
         keyResponse.data.find((key) => key.id === selectedKeyId.value) ?? keyResponse.data[0]
 
       pool.value = poolResponse.data
+      groups.value = groupResponse.data
       keys.value = keyResponse.data
       relayKeys.value = relayResponse.data
       logs.value = logResponse.data
@@ -327,7 +336,7 @@ async function copyRelay(): Promise<void> {
 }
 
 async function saveSettings(
-  payload: Record<string, string | number | boolean | null>,
+  payload: Record<string, string | string[] | number | boolean | null>,
 ): Promise<void> {
   try {
     pool.value = (await api.patch<Pool>(`/pools/${poolId.value}`, payload)).data
@@ -413,6 +422,7 @@ onMounted(load)
 
       <PoolKeysPanel
         v-else-if="activeTab === 'keys'"
+        :editable="auth.canEdit"
         :pool-id="poolId"
         :keys="keys"
         :busy-key="busyKey"
@@ -448,6 +458,7 @@ onMounted(load)
 
       <PoolAccessPanel
         v-else-if="activeTab === 'access'"
+        :editable="auth.canEdit"
         :relay-keys="relayKeys"
         :one-time-relay="oneTimeRelay"
         @create="relayFormOpen = true"
@@ -458,8 +469,9 @@ onMounted(load)
       />
 
       <PoolSettingsPanel
-        v-else
+        v-else-if="auth.canEdit"
         :pool="pool"
+        :groups="groups"
         @save="saveSettings"
         @delete="deletePoolOpen = true"
       />

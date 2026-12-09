@@ -35,7 +35,9 @@ function focusableElements(): HTMLElement[] {
     panel.value?.querySelectorAll<HTMLElement>(
       'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
     ) ?? [],
-  ).filter((element) => !element.hasAttribute("aria-hidden"))
+  ).filter(
+    (element) => !element.hasAttribute("aria-hidden") && element.getClientRects().length > 0,
+  )
 }
 
 function requestClose(): void {

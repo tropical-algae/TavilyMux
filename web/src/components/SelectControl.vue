@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Check, ChevronDown } from "lucide-vue-next"
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId } from "vue"
+import { computed, nextTick, ref, useId } from "vue"
 
 import { t } from "../i18n"
+import AnchoredPopover from "./AnchoredPopover.vue"
 
 export interface SelectOption {
   value: string
@@ -33,6 +34,7 @@ const emit = defineEmits<{
 const root = ref<HTMLElement | null>(null)
 const trigger = ref<HTMLButtonElement | null>(null)
 const open = ref(false)
+const focusFallback = ref<"first" | "last">("first")
 const listboxId = `select-${useId()}`
 
 const selectedOption = computed(() =>
@@ -49,18 +51,18 @@ function focusSelected(fallback: "first" | "last" = "first"): void {
   const options = enabledOptions()
   const selected = options.find((option) => option.dataset.value === props.modelValue)
   const target = selected ?? (fallback === "first" ? options[0] : options.at(-1))
-  target?.focus()
+  target?.focus({ preventScroll: true })
 }
 
 function show(fallback: "first" | "last" = "first"): void {
   if (props.disabled) return
   open.value = true
-  void nextTick(() => focusSelected(fallback))
+  focusFallback.value = fallback
 }
 
 function hide(restoreFocus = false): void {
   open.value = false
-  if (restoreFocus) void nextTick(() => trigger.value?.focus())
+  if (restoreFocus) void nextTick(() => trigger.value?.focus({ preventScroll: true }))
 }
 
 function toggle(): void {
@@ -95,6 +97,7 @@ function onTriggerKeydown(event: KeyboardEvent): void {
     toggle()
   } else if (event.key === "Escape" && open.value) {
     event.preventDefault()
+    event.stopPropagation()
     hide(true)
   }
 }
@@ -111,18 +114,13 @@ function onOptionKeydown(event: KeyboardEvent, option: SelectOption): void {
     select(option)
   } else if (event.key === "Escape") {
     event.preventDefault()
+    event.stopPropagation()
     hide(true)
   } else if (event.key === "Tab") {
+    trigger.value?.focus({ preventScroll: true })
     hide()
   }
 }
-
-function onPointerDown(event: PointerEvent): void {
-  if (!root.value?.contains(event.target as Node)) hide()
-}
-
-onMounted(() => window.addEventListener("pointerdown", onPointerDown))
-onBeforeUnmount(() => window.removeEventListener("pointerdown", onPointerDown))
 </script>
 
 <template>
@@ -145,23 +143,29 @@ onBeforeUnmount(() => window.removeEventListener("pointerdown", onPointerDown))
       </span>
       <ChevronDown :size="16" aria-hidden="true" />
     </button>
-    <Transition name="select-menu">
-      <div v-if="open" :id="listboxId" class="select-control__menu" role="listbox">
-        <button
-          v-for="option in options"
-          :key="option.value"
-          type="button"
-          role="option"
-          :data-value="option.value"
-          :aria-selected="option.value === modelValue"
-          :disabled="option.disabled"
-          @click="select(option)"
-          @keydown="onOptionKeydown($event, option)"
-        >
-          <span>{{ option.label }}</span>
-          <Check v-if="option.value === modelValue" :size="15" aria-hidden="true" />
-        </button>
-      </div>
-    </Transition>
+    <AnchoredPopover
+      :id="listboxId"
+      :open="open"
+      :anchor="trigger"
+      class="select-control__menu"
+      role="listbox"
+      @close="hide"
+      @opened="focusSelected(focusFallback)"
+    >
+      <button
+        v-for="option in options"
+        :key="option.value"
+        type="button"
+        role="option"
+        :data-value="option.value"
+        :aria-selected="option.value === modelValue"
+        :disabled="option.disabled"
+        @click="select(option)"
+        @keydown="onOptionKeydown($event, option)"
+      >
+        <span>{{ option.label }}</span>
+        <Check v-if="option.value === modelValue" :size="15" aria-hidden="true" />
+      </button>
+    </AnchoredPopover>
   </div>
 </template>

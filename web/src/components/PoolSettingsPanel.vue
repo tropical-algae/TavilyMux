@@ -4,14 +4,16 @@ import { computed, reactive, ref, watch } from "vue"
 
 import { useI18n } from "../i18n"
 import type { Pool, RoutingStrategy } from "../types/api"
+import type { Group } from "../types/identity"
+import PoolGroupField from "./PoolGroupField.vue"
 import SelectControl from "./SelectControl.vue"
 import UiButton from "./UiButton.vue"
 
 const { t } = useI18n()
 
-const props = defineProps<{ pool: Pool }>()
+const props = defineProps<{ pool: Pool; groups: Group[] }>()
 const emit = defineEmits<{
-  save: [payload: Record<string, string | number | boolean | null>]
+  save: [payload: Record<string, string | string[] | number | boolean | null>]
   delete: []
 }>()
 
@@ -22,6 +24,7 @@ const routingOptions = computed(() => [
 const connectionOverride = ref(false)
 const proxyTouched = reactive({ http: false, https: false })
 const form = reactive({
+  group_ids: [] as string[],
   name: "",
   description: "",
   enabled: true,
@@ -38,6 +41,7 @@ const form = reactive({
 
 function sync(): void {
   Object.assign(form, {
+    group_ids: [...props.pool.group_ids],
     name: props.pool.name,
     description: props.pool.description ?? "",
     enabled: props.pool.enabled,
@@ -62,7 +66,8 @@ function sync(): void {
 }
 
 function submit(): void {
-  const payload: Record<string, string | number | boolean | null> = {
+  const payload: Record<string, string | string[] | number | boolean | null> = {
+    group_ids: form.group_ids,
     name: form.name,
     description: form.description || null,
     enabled: form.enabled,
@@ -98,6 +103,7 @@ watch(() => props.pool, sync, { immediate: true })
 
 <template>
   <form class="panel settings-form" @submit.prevent="submit">
+    <PoolGroupField v-model="form.group_ids" :groups="groups" />
     <div class="section-heading">
       <div>
         <h2>{{ t("pool.settings.routeTitle") }}</h2>

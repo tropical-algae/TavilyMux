@@ -8,16 +8,21 @@ import BaseModal from "../components/BaseModal.vue"
 import EmptyState from "../components/EmptyState.vue"
 import LoadingSkeleton from "../components/LoadingSkeleton.vue"
 import PageHeader from "../components/PageHeader.vue"
+import PoolGroupField from "../components/PoolGroupField.vue"
 import SelectControl from "../components/SelectControl.vue"
 import StatusBadge from "../components/StatusBadge.vue"
 import UiButton from "../components/UiButton.vue"
 import { useLoadingBoundary } from "../composables/useLoadingBoundary"
 import { useI18n } from "../i18n"
 import { useToastStore } from "../stores/toasts"
+import { useAuthStore } from "../stores/auth"
+import type { Group } from "../types/identity"
 import type { CreatedPool, Dashboard, Pool, RoutingStrategy } from "../types/api"
 import { formatDate, formatLatency, formatNumber } from "../utils/format"
 
 const dashboard = ref<Dashboard | null>(null)
+const auth = useAuthStore()
+const groups = ref<Group[]>([])
 const { t } = useI18n()
 const pools = ref<Pool[]>([])
 const { loading, run: runLoad, showSkeleton } = useLoadingBoundary()
@@ -32,6 +37,7 @@ const routingOptions = computed(() => [
   { value: "random", label: t("form.routingRandom") },
 ])
 const form = reactive({
+  group_ids: [] as string[],
   name: "",
   description: "",
   strategy: "max_remaining" as RoutingStrategy,
@@ -59,12 +65,18 @@ const searchExample = computed(() => {
 async function load(): Promise<void> {
   await runLoad(async () => {
     try {
-      const [dashboardResponse, poolResponse] = await Promise.all([
+      const [dashboardResponse, poolResponse, groupResponse] = await Promise.all([
         api.get<Dashboard>("/dashboard"),
         api.get<Pool[]>("/pools"),
+        api.get<Group[]>("/groups"),
       ])
       dashboard.value = dashboardResponse.data
       pools.value = poolResponse.data
+      groups.value = groupResponse.data
+      if (!form.group_ids.length)
+        form.group_ids = [
+          groups.value.find((group) => group.is_default)?.id ?? groups.value[0]?.id ?? "",
+        ].filter(Boolean)
       loadError.value = ""
     } catch (cause) {
       loadError.value = errorMessage(cause, t("dashboard.loadError"))
@@ -77,6 +89,7 @@ async function createPool(): Promise<void> {
   formError.value = ""
   try {
     const payload = {
+      group_ids: form.group_ids,
       name: form.name,
       description: form.description || null,
       strategy: form.strategy,
@@ -139,7 +152,7 @@ onMounted(load)
           <RefreshCw :size="16" :class="{ spin: loading }" />
           <span>{{ t("common.refresh") }}</span>
         </UiButton>
-        <UiButton variant="primary" @click="createOpen = true">
+        <UiButton v-if="auth.canEdit" variant="primary" @click="createOpen = true">
           <Plus :size="17" />{{ t("dashboard.create") }}
         </UiButton>
       </template>
@@ -232,9 +245,9 @@ onMounted(load)
       <EmptyState
         v-if="pools.length === 0"
         :title="t('dashboard.empty')"
-        :description="t('dashboard.emptyDescription')"
+        :description="t(auth.canEdit ? 'dashboard.emptyDescription' : 'identity.noPoolsHint')"
       >
-        <UiButton variant="primary" @click="createOpen = true">
+        <UiButton v-if="auth.canEdit" variant="primary" @click="createOpen = true">
           {{ t("dashboard.create") }}
         </UiButton>
       </EmptyState>
@@ -288,6 +301,7 @@ onMounted(load)
       @close="createOpen = false"
     >
       <form id="create-pool-form" class="form-panel" @submit.prevent="createPool">
+        <PoolGroupField v-model="form.group_ids" :groups="groups" />
         <div class="form-grid">
           <label class="field">
             <span>{{ t("dashboard.poolName") }}</span>

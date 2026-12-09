@@ -10,6 +10,7 @@ mkdirSync(output, { recursive: true })
 const pools = [
   {
     id: "pool-primary",
+    group_ids: ["default"],
     name: "生产搜索",
     description: "面向生产 Agent 的主搜索池",
     enabled: true,
@@ -34,6 +35,7 @@ const pools = [
   },
   {
     id: "pool-research",
+    group_ids: ["default"],
     name: "研究任务",
     description: "深度搜索与内部分析",
     enabled: true,
@@ -180,9 +182,55 @@ async function installRoutes(page, authenticated) {
     if (url.pathname.startsWith("/api/v1/")) {
       if (url.pathname === "/api/v1/auth/me") {
         return authenticated
-          ? json(route, { authenticated: true })
+          ? json(route, {
+              authenticated: true,
+              actor: {
+                id: "1",
+                name: authenticated === true ? "Administrator" : "Team member",
+                scope: authenticated === true ? "ADMIN" : authenticated,
+                group_id: authenticated === true ? null : "default",
+              },
+            })
           : json(route, { detail: "Authentication required" }, 401)
       }
+      if (url.pathname === "/api/v1/groups")
+        return json(route, [
+          {
+            id: "default",
+            name: "Default",
+            description: null,
+            is_default: true,
+            user_count: 1,
+            pool_count: 2,
+          },
+          {
+            id: "research",
+            name: "Research",
+            description: "Shared research pools",
+            is_default: false,
+            user_count: 1,
+            pool_count: 1,
+          },
+        ])
+      if (url.pathname === "/api/v1/users")
+        return json(route, [
+          {
+            id: "user-editor",
+            name: "Research editor",
+            group_id: "research",
+            scope: "USER",
+            enabled: true,
+            created_at: "2026-10-28T08:00:00Z",
+          },
+          {
+            id: "user-viewer",
+            name: "Viewer",
+            group_id: "default",
+            scope: "GUEST",
+            enabled: false,
+            created_at: "2026-10-28T08:00:00Z",
+          },
+        ])
       if (url.pathname === "/api/v1/dashboard") {
         return json(route, {
           pool_count: 2,
@@ -331,7 +379,159 @@ const browser = await chromium.launch({
   chromiumSandbox: false,
   args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
 })
+
+async function checkModalHeader(page) {
+  const centered = await page.locator(".modal-panel__header").evaluate((header) => {
+    const content = header.firstElementChild.getBoundingClientRect()
+    const close = header.querySelector("button").getBoundingClientRect()
+    return Math.abs(content.y + content.height / 2 - close.y - close.height / 2) < 1
+  })
+  if (!centered) throw new Error("Modal title and close button are not vertically centered")
+}
+
+async function checkPermissionMenu(page) {
+  await page.getByRole("button", { name: "创建用户", exact: true }).click()
+  await checkModalHeader(page)
+  const body = page.locator(".modal-panel__body")
+  const before = await body.evaluate((element) => ({
+    height: element.clientHeight,
+    scrollHeight: element.scrollHeight,
+    top: element.scrollTop,
+  }))
+  await page.getByRole("combobox", { name: "权限", exact: true }).click()
+  await page.getByRole("option", { name: "可编辑", exact: true }).waitFor()
+  const after = await body.evaluate((element) => ({
+    height: element.clientHeight,
+    scrollHeight: element.scrollHeight,
+    top: element.scrollTop,
+  }))
+  if (JSON.stringify(before) !== JSON.stringify(after))
+    throw new Error("Opening a select changed modal layout or scroll position")
+  await page.keyboard.press("Escape")
+  if ((await page.getByRole("dialog").count()) !== 1)
+    throw new Error("Escape in a select closed its modal")
+  await page.getByRole("combobox", { name: "权限", exact: true }).click()
+  await page.getByRole("textbox", { name: "名称", exact: true }).click()
+  if (
+    !(await page
+      .getByRole("textbox", { name: "名称", exact: true })
+      .evaluate((element) => element === document.activeElement))
+  )
+    throw new Error("Dismissing a select stole focus from the clicked input")
+  await page.getByRole("combobox", { name: "权限", exact: true }).click()
+}
+
 try {
+  await capture(
+    browser,
+    "user-permission-desktop",
+    { width: 1440, height: 1000 },
+    "/users",
+    true,
+    checkPermissionMenu,
+  )
+  await capture(
+    browser,
+    "user-permission-mobile",
+    { width: 390, height: 844 },
+    "/users",
+    true,
+    checkPermissionMenu,
+  )
+  await capture(
+    browser,
+    "pool-group-selection-mobile",
+    { width: 390, height: 844 },
+    "/",
+    true,
+    async (page) => {
+      await page.getByRole("button", { name: "创建账号池", exact: true }).click()
+      await checkModalHeader(page)
+      await page.getByRole("combobox", { name: "分组", exact: true }).click()
+      await page.getByRole("option", { name: "Research", exact: true }).click()
+      if ((await page.getByRole("option", { selected: true }).count()) !== 2)
+        throw new Error("Pool group selection is not multi-select")
+    },
+  )
+  await capture(
+    browser,
+    "secret-toggle-mobile",
+    { width: 390, height: 844 },
+    "/settings",
+    "GUEST",
+    async (page) => {
+      const toggle = page.getByRole("button", { name: "显示密钥", exact: true })
+      await toggle.click()
+      if (await page.locator("input[type=checkbox]").count())
+        throw new Error("Secret visibility still has a redundant checkbox")
+      if ((await page.getByRole("button", { name: "隐藏密钥", pressed: true }).count()) !== 1)
+        throw new Error("Secret visibility toggle did not update")
+      if (await page.locator("input[type=password]").count())
+        throw new Error("Secret visibility toggle did not reveal inputs")
+    },
+  )
+  await capture(browser, "users-desktop", { width: 1440, height: 1000 }, "/users", true)
+  await capture(browser, "users-mobile", { width: 390, height: 844 }, "/users", true)
+  await capture(
+    browser,
+    "user-create-mobile",
+    { width: 390, height: 844 },
+    "/users",
+    true,
+    async (page) => {
+      await page.getByRole("button", { name: "创建用户", exact: true }).click()
+    },
+  )
+  await capture(
+    browser,
+    "group-migration-mobile",
+    { width: 390, height: 844 },
+    "/users",
+    true,
+    async (page) => {
+      await page.getByRole("button", { name: "分组", exact: true }).click()
+      await page.getByRole("button", { name: "删除 Research", exact: true }).click()
+    },
+  )
+  await capture(
+    browser,
+    "viewer-pools-mobile",
+    { width: 390, height: 844 },
+    "/",
+    "GUEST",
+    async (page) => {
+      if (await page.getByRole("button", { name: "创建账号池", exact: true }).count())
+        throw new Error("Viewer sees pool creation")
+      if (await page.getByRole("link", { name: "用户与分组", exact: true }).count())
+        throw new Error("Viewer sees admin navigation")
+    },
+  )
+  await capture(
+    browser,
+    "viewer-keys-desktop",
+    { width: 1440, height: 1000 },
+    "/pools/pool-primary",
+    "GUEST",
+    async (page) => {
+      await page.getByRole("tab", { name: "Tavily Keys" }).click()
+      if (await page.getByRole("button", { name: /添加 Key|检测|重命名|停用|删除/ }).count())
+        throw new Error("Viewer sees key mutations")
+      if (await page.getByRole("tab", { name: "池设置" }).count())
+        throw new Error("Viewer sees pool settings")
+    },
+  )
+  await capture(
+    browser,
+    "viewer-settings-mobile",
+    { width: 390, height: 844 },
+    "/settings",
+    "GUEST",
+    async (page) => {
+      if (await page.locator("input[type='url']").count())
+        throw new Error("Viewer sees global settings")
+      await page.getByText("登录密钥", { exact: true }).waitFor()
+    },
+  )
   await capture(
     browser,
     "login-desktop",

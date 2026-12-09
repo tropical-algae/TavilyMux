@@ -11,6 +11,7 @@ import UiButton from "./UiButton.vue"
 const { t } = useI18n()
 
 defineProps<{
+  editable: boolean
   relayKeys: RelayKey[]
   oneTimeRelay: CreatedRelayKey | null
 }>()
@@ -30,7 +31,7 @@ defineEmits<{
       <h2>{{ t("pool.access.title") }}</h2>
       <p>{{ t("pool.access.description") }}</p>
     </div>
-    <UiButton variant="primary" @click="$emit('create')">
+    <UiButton v-if="editable" variant="primary" @click="$emit('create')">
       <Plus :size="17" />{{ t("pool.access.generate") }}
     </UiButton>
   </div>
@@ -68,7 +69,7 @@ defineEmits<{
         <strong>{{ formatDate(relay.last_used_at) }}</strong>
       </div>
       <StatusBadge :status="relay.enabled ? 'available' : 'disabled'" />
-      <div class="row-actions">
+      <div v-if="editable" class="row-actions">
         <UiButton size="small" @click="$emit('toggle', relay)">
           {{ relay.enabled ? t("pool.access.disable") : t("common.enable") }}
         </UiButton>

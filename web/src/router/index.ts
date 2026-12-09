@@ -18,6 +18,12 @@ const router = createRouter({
       component: AppLayout,
       meta: { requiresAuth: true },
       children: [
+        {
+          path: "users",
+          name: "users",
+          component: () => import("../views/UsersView.vue"),
+          meta: { adminOnly: true },
+        },
         { path: "", name: "dashboard", component: () => import("../views/DashboardView.vue") },
         {
           path: "pools/:id",
@@ -43,6 +49,7 @@ router.beforeEach(async (to) => {
     return { name: "login", query: { redirect: to.fullPath } }
   }
   if (to.name === "login" && auth.authenticated) return { name: "dashboard" }
+  if (to.meta.adminOnly && !auth.isAdmin) return { name: "dashboard" }
   return true
 })
 

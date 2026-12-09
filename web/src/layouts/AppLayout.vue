@@ -7,6 +7,7 @@ import {
   Network,
   Search,
   Settings,
+  Users,
   X,
 } from "lucide-vue-next"
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
@@ -47,8 +48,19 @@ const navigation = computed(() => [
     label: t("nav.settings"),
     shortLabel: t("nav.settingsShort"),
     icon: Settings,
-    hint: t("nav.settingsHint"),
+    hint: t(auth.isAdmin ? "nav.settingsHint" : "identity.personalSettings"),
   },
+  ...(auth.isAdmin
+    ? [
+        {
+          to: "/users",
+          label: t("identity.title"),
+          shortLabel: t("identity.title"),
+          icon: Users,
+          hint: t("identity.description"),
+        },
+      ]
+    : []),
 ])
 
 const currentPage = computed(() => {
@@ -184,9 +196,9 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onGlobalKeydown))
       </nav>
 
       <div class="workspace-nav__footer">
-        <div class="admin-chip" :aria-label="t('layout.adminCurrent')">
+        <div class="admin-chip" :aria-label="auth.actor?.name">
           <span class="admin-chip__avatar">
-            A
+            {{ auth.actor?.name.slice(0, 1).toUpperCase() }}
             <span
               class="admin-chip__status"
               role="img"
@@ -195,7 +207,14 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onGlobalKeydown))
             ></span>
           </span>
           <span
-            ><strong>Admin</strong><small>{{ t("common.admin") }}</small></span
+            ><strong>{{ auth.actor?.name }}</strong
+            ><small>{{
+              auth.isAdmin
+                ? t("common.admin")
+                : auth.canEdit
+                  ? t("identity.editor")
+                  : t("identity.viewer")
+            }}</small></span
           >
         </div>
         <button class="nav-action" type="button" @click="logout">

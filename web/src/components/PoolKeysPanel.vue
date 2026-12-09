@@ -13,6 +13,7 @@ import UiButton from "./UiButton.vue"
 const { t } = useI18n()
 
 defineProps<{
+  editable: boolean
   poolId: string
   keys: TavilyKey[]
   busyKey: string
@@ -33,7 +34,7 @@ defineEmits<{
       <h2>{{ t("pool.key.title") }}</h2>
       <p>{{ t("pool.key.maskedHint") }}</p>
     </div>
-    <UiButton variant="primary" @click="$emit('add')">
+    <UiButton v-if="editable" variant="primary" @click="$emit('add')">
       <Plus :size="17" />{{ t("pool.key.add") }}
     </UiButton>
   </div>
@@ -118,6 +119,7 @@ defineEmits<{
             <td>
               <div class="row-actions key-table__actions">
                 <button
+                  v-if="editable"
                   class="icon-button"
                   type="button"
                   :disabled="busyKey === key.id"
@@ -133,13 +135,14 @@ defineEmits<{
                 >
                   <BookOpenText :size="16" />
                 </RouterLink>
-                <UiButton size="small" @click="$emit('rename', key)">{{
+                <UiButton v-if="editable" size="small" @click="$emit('rename', key)">{{
                   t("common.rename")
                 }}</UiButton>
-                <UiButton size="small" @click="$emit('toggle', key)">
+                <UiButton v-if="editable" size="small" @click="$emit('toggle', key)">
                   {{ key.enabled ? t("pool.access.disable") : t("common.enable") }}
                 </UiButton>
                 <button
+                  v-if="editable"
                   class="icon-button icon-button--danger"
                   type="button"
                   :aria-label="t('pool.key.deleteLabel', { name: key.name })"

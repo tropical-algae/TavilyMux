@@ -58,6 +58,7 @@ export interface ConnectionTest {
 }
 
 export interface Pool {
+  group_ids: string[]
   id: string
   name: string
   description: string | null

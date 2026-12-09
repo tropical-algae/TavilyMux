@@ -85,6 +85,24 @@
   animation: spin 850ms linear infinite;
 }
 
+.anchored-popover {
+  opacity: 0;
+  transition:
+    opacity var(--duration-fast) ease,
+    display var(--duration-fast) allow-discrete,
+    overlay var(--duration-fast) allow-discrete;
+}
+
+.anchored-popover:popover-open {
+  opacity: 1;
+}
+
+@starting-style {
+  .anchored-popover:popover-open {
+    opacity: 0;
+  }
+}
+
 @keyframes skeleton {
   from {
     transform: translateX(-130%);
