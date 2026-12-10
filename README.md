@@ -35,6 +35,7 @@ The service selects an available key according to each pool's routing policy, pe
 ## Features
 
 - **Multiple account pools**: Configure multiple isolated pools, each with its own routing policy, connection settings, and relay credentials.
+- **Groups and multiple users**: Issue individual login secrets and grant editing or viewing access by group. Multiple groups can maintain the same pool.
 - **Transparent Tavily API relay**: Forward request bodies, query strings, headers, status codes.
 - **Extensible endpoint registry**: Disable built-in endpoints or register future stateless GET/POST endpoints through configuration.
 - **In-memory routing**: Choose between two routing strategies.
@@ -119,7 +120,7 @@ The table lists application defaults. The official Docker image overrides `DATA_
 | `DATA_DIR`                              | `TAVILY_MUX_DATA_DIR`                           | `./data`                                | Storage directory for data and generated secrets |
 | `DATABASE_URL`                          | `TAVILY_MUX_DATABASE_URL`                       | Empty; uses `<DATA_DIR>/database.db`    | SQLite, MySQL, or PostgreSQL connection URL       |
 | `WEB_ROOT`                              | `TAVILY_MUX_WEB_ROOT`                           | Empty                                   | Directory containing built Web assets            |
-| `AUTO_MIGRATE`                          | `TAVILY_MUX_AUTO_MIGRATE`                       | `true`                                  | Run database migrations on startup               |
+| `AUTO_MIGRATE`                          | `TAVILY_MUX_AUTO_MIGRATE`                       | `true`                                  | Run database migrations on server update               |
 | `LOG_LEVEL`                             | `TAVILY_MUX_LOG_LEVEL`                          | `INFO`                                  | Logging level                                    |
 | `LOG_FORMAT`                            | `TAVILY_MUX_LOG_FORMAT`                         | `text`                                  | Log format: `text` or `json`                     |
 | `ACCESS_LOG`                            | `TAVILY_MUX_ACCESS_LOG`                         | `false`                                 | Emit HTTP access logs                            |
@@ -162,6 +163,10 @@ docker exec -it tavilymux tavily-mux reset-admin-secret
 docker compose run --rm app reset-admin-secret
 ```
 
+**Users and groups:**
+
+The administrator can create users and assign their group and editing or viewing permission on the Users & groups page. Each new login secret is shown only once; users can change their own secret in Settings. Every user belongs to one group, while each pool belongs to at least one group and can be shared across groups. The default group cannot be deleted. Deleting another group requires selecting migration targets for its users and pools. User changes do not affect pool relay credentials or requests.
+
 ## Local Development
 
 Local development requires Python 3.13, uv, Node.js 24, and npm.
@@ -172,7 +177,7 @@ See the [local development guide](docs/en/development.md) for dependency install
 - [x] Support Tavily Extract, Crawl, Map, and Research endpoints in addition to Search.
 - [ ] Support multiple Uvicorn workers or replicas; routing state, concurrency control, and key cooldown state currently live in the memory of a single instance.
 - [x] Support external persistent databases such as PostgreSQL.
-- [ ] ~~Support multiple administrators, role-based access control, and isolated management spaces; the service currently uses a single management key.~~
+- [x] Support group-based access for multiple users, with one administrator and ordinary users who can edit or only view.
 - [ ] Provide integrated backup and restore tooling for account pools, configuration, and encrypted data.
 - [ ] Provide Prometheus metrics, OpenTelemetry traces, and more comprehensive runtime alert integrations.
 - [ ] Provide built-in HTTPS certificate management; TLS should currently be terminated by Nginx, Caddy, Traefik, or a cloud gateway.

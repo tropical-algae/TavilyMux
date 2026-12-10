@@ -35,6 +35,7 @@ TavilyMux 将多个 Tavily Key 组织成相互隔离的账号池，并提供兼�
 ## 特性说明
 
 - **多账号池**：支持配置多个隔离的账号池，拥有独立的路由规则、连接配置和中转凭证
+- **分组与多用户**：管理员可创建独立登录密钥，按分组分配可编辑或仅查看权限；支持多组协同管理同一个池
 - **透明 Tavily API 中转**：原样转发请求体、查询参数、请求头、状态码与响应
 - **可扩展接口注册**：可通过配置禁用内置接口，或注册未来新增的无状态 GET/POST 接口
 - **内存路由**：支持2种路由策略
@@ -119,7 +120,7 @@ TavilyMux 按“环境变量 → `.env` → `config.yaml` → 应用默认值”
 | `DATA_DIR`                              | `TAVILY_MUX_DATA_DIR`                           | `./data`                                | 数据与自动生成主密钥的存储目录                |
 | `DATABASE_URL`                          | `TAVILY_MUX_DATABASE_URL`                       | 空，使用 `<DATA_DIR>/database.db`       | SQLite、MySQL 或 PostgreSQL 连接地址           |
 | `WEB_ROOT`                              | `TAVILY_MUX_WEB_ROOT`                           | 空                                      | 已构建 Web 静态文件目录                       |
-| `AUTO_MIGRATE`                          | `TAVILY_MUX_AUTO_MIGRATE`                       | `true`                                  | 启动时自动执行数据库迁移                      |
+| `AUTO_MIGRATE`                          | `TAVILY_MUX_AUTO_MIGRATE`                       | `true`                                  | 版本更新时自动执行数据库迁移                      |
 | `LOG_LEVEL`                             | `TAVILY_MUX_LOG_LEVEL`                          | `INFO`                                  | 日志级别                                      |
 | `LOG_FORMAT`                            | `TAVILY_MUX_LOG_FORMAT`                         | `text`                                  | 日志格式，可选 `text` 或 `json`               |
 | `ACCESS_LOG`                            | `TAVILY_MUX_ACCESS_LOG`                         | `false`                                 | 是否输出 HTTP 访问日志                        |
@@ -161,6 +162,10 @@ docker exec -it tavilymux tavily-mux reset-admin-secret
 docker compose run --rm app reset-admin-secret
 ```
 
+**用户与分组**：
+
+管理员可在“用户与分组”页面创建用户、分配分组及可编辑或仅查看权限。新用户的登录密钥仅展示一次；用户可以在“设置”中修改自己的密钥。每个用户属于一个组，每个池至少属于一个组，也可由多个组共享。默认分组不可删除，删除其他分组时需要先选择用户和池的迁移目标。用户变更不影响池的中转凭证和正常调用。
+
 ## 本地开发
 
 本地开发需要 Python 3.13、uv、Node.js 24 和 npm
@@ -171,7 +176,7 @@ docker compose run --rm app reset-admin-secret
 - [x] 支持除 Search 之外的 Tavily Extract、Crawl、Map 和 Research 接口
 - [ ] 支持多个 Uvicorn Worker 或多副本部署；当前路由状态、并发控制和 Key 冷却状态保存在单实例内存中
 - [x] 支持 PostgreSQL 等外部持久化数据库
-- [ ] ~~支持多管理员、角色权限和相互隔离的管理空间；当前服务使用单一管理密钥~~
+- [x] 支持基于分组的多用户权限管理；保留单一管理员，普通用户可设为可编辑或仅查看
 - [ ] 提供账号池、配置和加密数据的一体化备份与恢复工具
 - [ ] 提供 Prometheus 指标、OpenTelemetry Trace 和更完整的运行告警集成
 - [ ] 内置 HTTPS 证书管理；当前应由 Nginx、Caddy、Traefik 或云端网关终止 TLS
