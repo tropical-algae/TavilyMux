@@ -367,7 +367,7 @@ kbd {
 .command-overlay {
   position: fixed;
   inset: 0;
-  z-index: 100;
+  z-index: var(--layer-command);
   display: grid;
   align-items: start;
   justify-items: center;
@@ -518,7 +518,7 @@ kbd {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 140;
+  z-index: var(--layer-modal);
   display: grid;
   place-items: center;
   padding: 24px;
@@ -546,11 +546,19 @@ kbd {
 
 .modal-panel__header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 24px;
-  padding: 21px 22px 17px;
+  padding: 18px 22px;
   border-bottom: 1px solid var(--border);
+}
+
+.modal-panel__header > div {
+  min-width: 0;
+}
+
+.modal-panel__header > .icon-button {
+  flex-shrink: 0;
 }
 
 .modal-panel__header h2 {

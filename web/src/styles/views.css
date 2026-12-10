@@ -313,7 +313,7 @@
   position: fixed;
   right: 22px;
   bottom: 22px;
-  z-index: 120;
+  z-index: var(--layer-toast);
   display: grid;
   width: min(360px, calc(100vw - 32px));
   gap: 9px;

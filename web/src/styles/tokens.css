@@ -58,6 +58,9 @@
   --chart-grid: #e7e9e6;
 
   /* Overlays and feedback */
+  --layer-command: 100;
+  --layer-modal: 140;
+  --layer-toast: 160;
   --overlay: rgba(20, 24, 28, 0.34);
   --overlay-soft: rgba(20, 24, 28, 0.3);
   --topbar: rgba(255, 255, 255, 0.94);
