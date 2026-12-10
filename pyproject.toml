@@ -1,6 +1,6 @@
 [project]
 name = "tavily-mux"
-version = "0.3.0"
+version = "0.4.0"
 description = "A high-performance Tavily API key pool and transparent API gateway"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
